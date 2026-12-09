@@ -1027,22 +1027,6 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **Needs:** Pro (every user is entitled until the business plan ships), and a device that can run ONNX Runtime: Windows x64 or ARM64, macOS on Apple silicon, Linux x64, iPhone and iPad. Opening the page starts the runtime once, so a device that cannot run it shows the message right away. Turning the switch off unloads the models; Windows also unloads them when it reports high memory use.
 - **Code:** `src/Wino.Mail.WinUI/Views/Settings/AppPreferencesPage.xaml`, `src/Wino.Mail.ViewModels/AppPreferencesPageViewModel.cs`, `src/Wino.Services/LocalAi/LocalAiAvailability.cs`, `src/Wino.Services/LocalAi/WinoAiRuntimeState.cs`, `src/Wino.Services/LocalAi/LocalAiService.cs`, `src/Wino.Mail.WinUI/App.LocalAi.cs`, the Wino.AI packages (repository Wino-AI)
 
-### To Do quick add details
-- **What:** While you type in the quick add box ("Add a task"), Wino's local model recognizes a date, a time, a repeat rule and importance ("Pay rent tomorrow 9 AM every month !!") and shows each as a chip under the box. Removing a chip keeps that kind of detail out until the box is cleared. On add, the title is the text without the recognized details; the date becomes the due date, the time the reminder, the repeat rule the recurrence and "!!" or "urgent" marks the task important. Only fields the list's service stores are filled: Google Tasks gets the due day only; Microsoft To Do, CalDAV, Exchange and local lists get the reminder and importance, and those that store repeats get the recurrence. A due date picked with the box's own buttons wins. Without the model (none is published yet) nothing is recognized and the task takes the typed text as its title, as before.
-- **Where:**
-  - Windows: To Do > the quick add box at the bottom of a list.
-  - macOS and Linux: planned. iPhone, iPad and Android: no.
-- **Needs:** Pro, AI Features on, and the `entities` model (downloaded on first use once published).
-- **Code:** `controls/Wino.Mail.Controls.WinUI/SmartTextBox/WinoSmartTextBox.cs`, `src/Wino.Mail.WinUI/Views/ToDo/ToDoPage.xaml`, `src/Wino.Mail.ViewModels/ToDoPageViewModel.cs` (`SetQuickAddAnalysis`, `AddTaskAsync`), `src/Wino.Mail.ViewModels/Helpers/SmartTextDetails.cs`
-
-### Calendar quick event details
-- **What:** The title box of the quick event popup recognizes a date, a time or time range, a duration and a place ("Lunch with Ada tomorrow 12:30 for 1 hour at Kanyon") and shows them as chips. They move the event's date, start and end, and fill "Location"; a time or location you changed by hand in the popup stays as you set it. The saved title is the text without the recognized date and time. Without the model nothing is recognized and the event is created from the selection and the typed title, as before.
-- **Where:**
-  - Windows: Calendar > select a time > the quick event popup.
-  - macOS and Linux: planned. iPhone, iPad and Android: no.
-- **Needs:** Pro, AI Features on, and the `entities` model.
-- **Code:** `src/Wino.Mail.WinUI/Views/Calendar/CalendarPage.xaml`, `src/Wino.Mail.ViewModels/Calendar/CalendarPageViewModel.QuickEventDetails.cs`, `src/Wino.Mail.ViewModels/Helpers/SmartTextDetails.cs`
-
 ---
 
 ## Notifications

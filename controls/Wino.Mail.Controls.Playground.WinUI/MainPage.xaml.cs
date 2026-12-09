@@ -26,7 +26,6 @@ public sealed partial class MainPage : Page
         new("shimmer", typeof(ShimmerPage)),
         new("modeSwitcher", typeof(ModeSwitcherPage)),
         new("voiceBubble", typeof(VoiceBubblePage)),
-        new("smartTextBox", typeof(SmartTextBoxPage)),
     ];
 
     private readonly SemaphoreSlim _navigationGate = new(1, 1);

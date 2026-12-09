@@ -7,7 +7,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:domain="using:Wino.Core.Domain"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:smartText="using:Wino.Mail.Controls.SmartTextBox"
     xmlns:viewModelData="using:Wino.Mail.ViewModels.Data"
     xmlns:viewsAbstract="using:Wino.Mail.WinUI.Views.Abstract"
     xmlns:winoControls="using:Wino.Mail.WinUI.Controls"
@@ -254,15 +253,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <smartText:WinoSmartTextBox
-                                x:Name="QuickEventTitleBox"
-                                AnalysisChanged="QuickEventTitleAnalysisChanged"
+                            <TextBox
                                 AutomationProperties.AutomationId="CalendarPageTextBox"
                                 FontSize="16"
                                 PlaceholderText="{x:Bind domain:Translator.QuickEventDialog_EventName}"
-                                RecognizedCountFormat="{x:Bind domain:Translator.SmartTextBox_DetailsRecognized}"
-                                RecognizedOneText="{x:Bind domain:Translator.SmartTextBox_OneDetailRecognized}"
-                                RemoveChipNameFormat="{x:Bind domain:Translator.SmartTextBox_RemoveDetail}"
                                 Text="{x:Bind ViewModel.EventName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                             <CheckBox

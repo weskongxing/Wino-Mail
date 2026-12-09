@@ -149,8 +149,6 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | Feature | What it is | Windows | macOS | iPhone | iPad | Android | Linux |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [AI Features](feature-guide.md#ai-features) | Pro: one switch for Wino's own small models that run on the device. | yes | no | no | no | no | no |
-| [To Do quick add details](feature-guide.md#to-do-quick-add-details) | Pro: dates, times, repeats and importance typed into the quick add box fill the new task. | yes | no | no | no | no | no |
-| [Calendar quick event details](feature-guide.md#calendar-quick-event-details) | Pro: a date, time, duration or place typed into the quick event title fills the event. | yes | no | no | no | no | no |
 
 ## Notifications
 

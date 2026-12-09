@@ -123,14 +123,6 @@
                     <accountIcon:WinoFontIcon Glyph="&#xE08B;" />
                 </NavigationViewItem.Icon>
             </NavigationViewItem>
-            <NavigationViewItem
-                AutomationProperties.AutomationId="SmartTextBoxNavigationItem"
-                Content="Smart text box"
-                Tag="smartTextBox">
-                <NavigationViewItem.Icon>
-                    <accountIcon:WinoFontIcon Glyph="&#xE00A;" />
-                </NavigationViewItem.Icon>
-            </NavigationViewItem>
         </NavigationView.MenuItems>
         <Grid RowSpacing="8">
             <Grid.RowDefinitions>
