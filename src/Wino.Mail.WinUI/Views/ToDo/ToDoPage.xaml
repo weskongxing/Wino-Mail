@@ -11,6 +11,7 @@
     xmlns:links="using:Wino.Mail.ViewModels.Links"
     xmlns:listview="using:Wino.Mail.WinUI.Controls.ListView"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:smartText="using:Wino.Mail.Controls.SmartTextBox"
     xmlns:toolkitExt="using:CommunityToolkit.WinUI"
     xmlns:viewModels="using:Wino.Mail.ViewModels.Data"
     xmlns:viewsAbstract="using:Wino.Mail.WinUI.Views.Abstract"
@@ -1012,7 +1013,7 @@
                         FontSize="14"
                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                         Icon="Add" />
-                    <TextBox
+                    <smartText:WinoSmartTextBox
                         x:Name="ComposerTextBox"
                         Grid.Column="1"
                         AutomationProperties.AutomationId="ToDoNewTaskTextBox"
@@ -1023,13 +1024,17 @@
                         KeyDown="ComposerTextBox_KeyDown"
                         LostFocus="ComposerTextBox_LostFocus"
                         PlaceholderText="{x:Bind ViewModel.ComposerPlaceholder, Mode=OneWay}"
+                        RecognizedCountFormat="{x:Bind domain:Translator.SmartTextBox_DetailsRecognized}"
+                        RecognizedOneText="{x:Bind domain:Translator.SmartTextBox_OneDetailRecognized}"
+                        RemoveChipNameFormat="{x:Bind domain:Translator.SmartTextBox_RemoveDetail}"
                         Text="{x:Bind ViewModel.ComposerText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <Button
                         Grid.Column="2"
                         VerticalAlignment="Center"
                         AutomationProperties.AutomationId="ToDoNewTaskButton"
-                        Command="{x:Bind ViewModel.AddTaskCommand}"
+                        Click="AddTaskButton_Click"
                         Content="{x:Bind domain:Translator.ToDoPage_AddTask, Mode=OneTime}"
+                        IsEnabled="{x:Bind ViewModel.CanCreateTask, Mode=OneWay}"
                         Style="{StaticResource AccentButtonStyle}"
                         Visibility="{x:Bind winuiHelpers:XamlHelpers.BoolToVisibilityConverter(ViewModel.IsComposerExpanded), Mode=OneWay}" />
                 </Grid>

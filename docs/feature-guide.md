@@ -1015,6 +1015,36 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 
 ---
 
+## Local AI
+
+### AI Features
+- **What:** One switch, "AI Features" ("Wino's own small language model ran on your machine to provide better user experience across the app"), on by default. It turns Wino's on-device models on or off; today it covers the attachment content check and the details recognized in the To Do quick add and calendar quick event boxes. Nothing is sent to a server and there is no consent dialog. When the device cannot run the models the card shows "AI Features aren't supported on this device." (warning) or "AI Features couldn't start on this device." (error), and the switch is disabled.
+- **Where:**
+  - Windows: Settings > General > General > "AI Features".
+  - macOS (Apple silicon) and Linux: planned; the card is not built yet.
+  - iPhone and iPad: no switch; the device runs the attachment content check for Pro users.
+  - Android: no.
+- **Needs:** Pro (every user is entitled until the business plan ships), and a device that can run ONNX Runtime: Windows x64 or ARM64, macOS on Apple silicon, Linux x64, iPhone and iPad. Opening the page starts the runtime once, so a device that cannot run it shows the message right away. Turning the switch off unloads the models; Windows also unloads them when it reports high memory use.
+- **Code:** `src/Wino.Mail.WinUI/Views/Settings/AppPreferencesPage.xaml`, `src/Wino.Mail.ViewModels/AppPreferencesPageViewModel.cs`, `src/Wino.Services/LocalAi/LocalAiAvailability.cs`, `src/Wino.Services/LocalAi/WinoAiRuntimeState.cs`, `src/Wino.Services/LocalAi/LocalAiService.cs`, `src/Wino.Mail.WinUI/App.LocalAi.cs`, the Wino.AI packages (repository Wino-AI)
+
+### To Do quick add details
+- **What:** While you type in the quick add box ("Add a task"), Wino's local model recognizes a date, a time, a repeat rule and importance ("Pay rent tomorrow 9 AM every month !!") and shows each as a chip under the box. Removing a chip keeps that kind of detail out until the box is cleared. On add, the title is the text without the recognized details; the date becomes the due date, the time the reminder, the repeat rule the recurrence and "!!" or "urgent" marks the task important. Only fields the list's service stores are filled: Google Tasks gets the due day only; Microsoft To Do, CalDAV, Exchange and local lists get the reminder and importance, and those that store repeats get the recurrence. A due date picked with the box's own buttons wins. Without the model (none is published yet) nothing is recognized and the task takes the typed text as its title, as before.
+- **Where:**
+  - Windows: To Do > the quick add box at the bottom of a list.
+  - macOS and Linux: planned. iPhone, iPad and Android: no.
+- **Needs:** Pro, AI Features on, and the `entities` model (downloaded on first use once published).
+- **Code:** `controls/Wino.Mail.Controls.WinUI/SmartTextBox/WinoSmartTextBox.cs`, `src/Wino.Mail.WinUI/Views/ToDo/ToDoPage.xaml`, `src/Wino.Mail.ViewModels/ToDoPageViewModel.cs` (`SetQuickAddAnalysis`, `AddTaskAsync`), `src/Wino.Mail.ViewModels/Helpers/SmartTextDetails.cs`
+
+### Calendar quick event details
+- **What:** The title box of the quick event popup recognizes a date, a time or time range, a duration and a place ("Lunch with Ada tomorrow 12:30 for 1 hour at Kanyon") and shows them as chips. They move the event's date, start and end, and fill "Location"; a time or location you changed by hand in the popup stays as you set it. The saved title is the text without the recognized date and time. Without the model nothing is recognized and the event is created from the selection and the typed title, as before.
+- **Where:**
+  - Windows: Calendar > select a time > the quick event popup.
+  - macOS and Linux: planned. iPhone, iPad and Android: no.
+- **Needs:** Pro, AI Features on, and the `entities` model.
+- **Code:** `src/Wino.Mail.WinUI/Views/Calendar/CalendarPage.xaml`, `src/Wino.Mail.ViewModels/Calendar/CalendarPageViewModel.QuickEventDetails.cs`, `src/Wino.Mail.ViewModels/Helpers/SmartTextDetails.cs`
+
+---
+
 ## Notifications
 
 ### Mail, calendar and To Do notifications
@@ -1150,6 +1180,16 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **Where:** Windows only: Settings > Mail > Privacy & security > "Attachments".
 - **Needs:** Nothing.
 - **Code:** `src/Wino.Mail.WinUI/Views/Settings/PrivacySecurityPage.xaml`
+
+### Attachment content check
+- **What:** Wino checks what an attachment really contains (Magika, on the device). When the content does not match the file's extension, the attachment shows a warning and opening it asks first ("File type doesn't match"). When the check is not available nothing is shown.
+- **Where:**
+  - Windows: the reading pane, compose, and calendar event details and compose.
+  - macOS: compose only, on Apple silicon.
+  - iPhone and iPad: compose only.
+  - Android and Linux: no.
+- **Needs:** Pro, and AI Features on where the switch exists (Settings > General > General on Windows). Without Pro there is no check on any platform.
+- **Code:** `src/Wino.Services/ContentTypeDetectionService.cs` (Magika from the Wino.AI package), `src/Wino.Services/AttachmentFileService.cs`, `src/Wino.Mail.ViewModels/Common/Attachments/AttachmentViewModelBase.cs`
 
 ### Privacy & security page
 - **What:** Remote content, sender rules, links, sender address display, read receipts and attachments in one place. There are also links to "Notification content", "Signatures & encryption" and Wino Intelligence privacy.

@@ -27,6 +27,7 @@ using Wino.Mail.Controls.Core.ContextFlyout;
 using Wino.Mail.Controls.Core.SearchBar;
 using Wino.Mail.WinUI.Helpers;
 using Wino.Core.Domain.Messaging.Client.Calendar;
+using Wino.Mail.ViewModels.Helpers;
 using Wino.Mail.ViewModels.Shell.Contracts;
 using Wino.Mail.WinUI.Controls.Calendar;
 using Wino.Mail.WinUI.Views.Abstract;
@@ -63,7 +64,14 @@ public sealed partial class CalendarPage : CalendarPageAbstract, ITitleBarSearch
         InitializeComponent();
         QuickEventPopupContent.AddHandler(KeyDownEvent, new KeyEventHandler(QuickEventPopupContentKeyDown), true);
         RefreshCalendarToolbar();
+
+        QuickEventTitleBox.Analyzer = ViewModel.LocalAi;
+        QuickEventTitleBox.ContextProvider = ViewModel.CreateAnalysisContext;
+        QuickEventTitleBox.ChipLabelProvider = SmartTextDetails.FormatChip;
     }
+
+    private void QuickEventTitleAnalysisChanged(object? sender, EventArgs e)
+        => ViewModel.ApplyQuickEventAnalysis(QuickEventTitleBox.AnalyzedText, QuickEventTitleBox.Analysis);
 
     protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
     {
@@ -598,6 +606,9 @@ public sealed partial class CalendarPage : CalendarPageAbstract, ITitleBarSearch
 
     private async void SaveQuickEventClicked(object sender, RoutedEventArgs e)
     {
+        // A click that comes before the typing pause ended still saves what the title says.
+        await QuickEventTitleBox.AnalyzeNowAsync();
+
         if (!ViewModel.SaveQuickEventCommand.CanExecute(null))
         {
             return;

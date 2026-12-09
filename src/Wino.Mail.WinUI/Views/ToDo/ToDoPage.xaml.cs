@@ -20,6 +20,7 @@ using Wino.Core.Domain.Models.Tasks;
 using Wino.Mail.Controls.Core.ContextFlyout;
 using Wino.Mail.Controls.Core.SearchBar;
 using Wino.Mail.ViewModels.Data;
+using Wino.Mail.ViewModels.Helpers;
 using Wino.Mail.WinUI;
 using Wino.Mail.WinUI.Controls;
 using Wino.Mail.WinUI.Helpers;
@@ -65,6 +66,10 @@ public sealed partial class ToDoPage : ToDoPageAbstract, ITitleBarSearchHost
         // Native AOT needs the grouped view handed to the list in code. The generated
         // x:Bind path to CollectionViewSource.View does not root the grouped ABI.
         TaskListView.ItemsSource = TaskCollectionViewSource.View;
+
+        ComposerTextBox.Analyzer = ViewModel.LocalAi;
+        ComposerTextBox.ContextProvider = ViewModel.CreateAnalysisContext;
+        ComposerTextBox.ChipLabelProvider = SmartTextDetails.FormatChip;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -618,6 +623,21 @@ public sealed partial class ToDoPage : ToDoPageAbstract, ITitleBarSearchHost
             return;
 
         e.Handled = true;
+        await AddComposerTaskAsync();
+    }
+
+    private async void AddTaskButton_Click(object sender, RoutedEventArgs e)
+        => await AddComposerTaskAsync();
+
+    /// <summary>Adds the task with what the box recognized, analyzing first when Enter came before the typing pause ended.</summary>
+    private async Task AddComposerTaskAsync()
+    {
+        if (!ViewModel.AddTaskCommand.CanExecute(null))
+            return;
+
+        var text = ComposerTextBox.Text;
+        var analysis = await ComposerTextBox.AnalyzeNowAsync();
+        ViewModel.SetQuickAddAnalysis(text, analysis);
         await ViewModel.AddTaskCommand.ExecuteAsync(null);
     }
 

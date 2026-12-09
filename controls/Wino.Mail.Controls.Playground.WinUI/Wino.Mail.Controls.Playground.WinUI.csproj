@@ -42,10 +42,14 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <!-- The smart text box page can run the real Wino.AI runtime on a local model; no Wino services are involved. -->
+    <PackageReference Include="Wino.AI" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Wino.Mail.Controls.Core\Wino.Mail.Controls.Core.csproj" />
     <ProjectReference Include="..\Wino.Mail.Controls.WinUI\Wino.Mail.Controls.WinUI.csproj" />
   </ItemGroup>
+  <Import Project="..\..\build\Wino.AI.Windows.props" />
 </Project>

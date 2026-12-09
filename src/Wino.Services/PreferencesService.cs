@@ -1171,6 +1171,12 @@ public partial class PreferencesService(IConfigurationService configurationServi
         set => SetPropertyAndSave(nameof(IsVoiceControlEnabled), value);
     }
 
+    public bool IsLocalAiEnabled
+    {
+        get => _configurationService.Get(nameof(IsLocalAiEnabled), true);
+        set => SetPropertyAndSave(nameof(IsLocalAiEnabled), value);
+    }
+
     public bool IsVoiceAutoConfirmEnabled
     {
         get => _configurationService.Get(nameof(IsVoiceAutoConfirmEnabled), false);

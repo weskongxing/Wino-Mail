@@ -142,6 +142,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
 
         // The selection ends when the quick event is saved, handed to the composer or dismissed, so the
         // next one starts empty.
+        ForgetQuickEventDetails();
         SelectedQuickEventEndDate = null;
         EventName = string.Empty;
         Location = string.Empty;
@@ -162,6 +163,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         if (end <= start)
             throw new ArgumentOutOfRangeException(nameof(end));
 
+        ForgetQuickEventDetails();
         SelectedQuickEventDate = start;
 
         if (isAllDay)
@@ -175,6 +177,8 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
             SelectQuickEventTimeRange(start.TimeOfDay, end.TimeOfDay);
             SelectedQuickEventEndDate = end.Date;
         }
+
+        CaptureQuickEventBaseline();
     }
 
     public bool CanSaveQuickEvent
@@ -340,8 +344,10 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         Links.ConnectedItemsCoordinator connectedItems = null,
         CalendarDueTasksViewModel dueTasks = null,
         Printing.CalendarPrintService calendarPrintService = null,
-        IHtmlPrintPresenter htmlPrintPresenter = null) : base(messenger)
+        IHtmlPrintPresenter htmlPrintPresenter = null,
+        ILocalAiService localAi = null) : base(messenger)
     {
+        LocalAi = localAi;
         _connectedItems = connectedItems;
         _calendarPrintService = calendarPrintService;
         _htmlPrintPresenter = htmlPrintPresenter;
@@ -656,7 +662,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         {
             CalendarId = SelectedQuickEventAccountCalendar.Id,
             AccountId = SelectedQuickEventAccountCalendar.Account.Id,
-            Title = EventName,
+            Title = GetQuickEventTitle(),
             Location = Location ?? string.Empty,
             HtmlNotes = string.Empty,
             StartDate = startDate,
@@ -724,7 +730,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         {
             HasPendingInput = true,
             SelectedCalendarId = SelectedQuickEventAccountCalendar?.Id,
-            Title = EventName ?? string.Empty,
+            Title = GetQuickEventTitle(),
             Location = Location ?? string.Empty,
             IsAllDay = IsAllDay,
             StartDate = startDate,
@@ -2001,6 +2007,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
 
     partial void OnIsAllDayChanged(bool value)
     {
+        NoteQuickEventTimesEdited();
         if (value)
         {
             if (SelectedQuickEventDate is DateTime start &&
@@ -2025,6 +2032,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
 
     partial void OnSelectedStartTimeStringChanged(string oldValue, string newValue)
     {
+        NoteQuickEventTimesEdited();
         var parsedTime = CurrentSettings.GetTimeSpan(newValue);
 
         if (parsedTime == null)
@@ -2039,6 +2047,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
 
     partial void OnSelectedEndTimeStringChanged(string oldValue, string newValue)
     {
+        NoteQuickEventTimesEdited();
         var parsedTime = CurrentSettings.GetTimeSpan(newValue);
 
         if (parsedTime == null)

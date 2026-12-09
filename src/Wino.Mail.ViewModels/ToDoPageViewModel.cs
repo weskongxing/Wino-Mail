@@ -539,8 +539,10 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
         IMailShellClient mailShell = null,
         Links.ConnectedItemsCoordinator connectedItems = null,
         FlaggedMail.FlaggedMailListViewModel flaggedMail = null,
-        ITaskTransferService taskTransferService = null) : base(messenger)
+        ITaskTransferService taskTransferService = null,
+        ILocalAiService localAi = null) : base(messenger)
     {
+        LocalAi = localAi;
         _connectedItems = connectedItems;
         _taskTransferService = taskTransferService;
         FlaggedMail = flaggedMail;
@@ -1553,6 +1555,25 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
         }).ConfigureAwait(false);
     }
 
+    /// <summary>Wino's local models for the quick add box; null where the head composes none.</summary>
+    public ILocalAiService LocalAi { get; }
+
+    private string _quickAddAnalysisText;
+    private Wino.AI.TextAnalysis _quickAddAnalysis;
+
+    public Wino.AI.AnalysisContext CreateAnalysisContext()
+        => LocalAi?.CreateContext() ?? new Wino.AI.AnalysisContext(DateTime.Now, TimeZoneInfo.Local.Id, true, DayOfWeek.Monday, new List<string> { CultureInfo.CurrentUICulture.Name });
+
+    /// <summary>
+    /// What the quick add box recognized in <paramref name="text"/>. The next add uses it only while the box still holds
+    /// that text; heads without a smart box never call this, and their tasks take the raw text as the title.
+    /// </summary>
+    public void SetQuickAddAnalysis(string text, Wino.AI.TextAnalysis analysis)
+    {
+        _quickAddAnalysisText = text;
+        _quickAddAnalysis = analysis;
+    }
+
     [RelayCommand(CanExecute = nameof(CanCreateTask))]
     private async Task AddTaskAsync()
     {
@@ -1566,7 +1587,13 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
         if (destination is null)
             return;
 
-        var title = string.IsNullOrWhiteSpace(ComposerText) ? Translator.ToDoPage_NewTask : ComposerText.Trim();
+        var composerText = ComposerText;
+        var title = string.IsNullOrWhiteSpace(composerText) ? Translator.ToDoPage_NewTask : composerText.Trim();
+
+        // Recognized details apply only to the text they were found in, and only the fields the list's provider stores.
+        var fields = await ReadQuickAddFieldsAsync(composerText, destination).ConfigureAwait(false);
+        if (fields is not null && !string.IsNullOrWhiteSpace(fields.Title))
+            title = fields.Title;
 
         // A due date is not a My Day membership. Only the My Day surface itself pulls the
         // new task into today.
@@ -1576,15 +1603,24 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
             TaskListId = destination.Id,
             SourceKind = destination.SourceKind,
             Title = title,
-            DueDate = ComposerDueDate ?? (SelectedList is null && SelectedView == TaskViewKind.Planned ? DateTime.Now.Date : null),
+            DueDate = ComposerDueDate ?? fields?.DueDate ?? (SelectedList is null && SelectedView == TaskViewKind.Planned ? DateTime.Now.Date : null),
             IsImportant = SelectedList is null && SelectedView == TaskViewKind.Important,
             MyDayDateUtc = IsMyDaySelected ? MyDayCalendar.Today() : null
         };
-        task.ReminderAtUtc = TaskFields.GetDefaultReminderUtc(
-            task.DueDate,
-            _preferencesService?.AreTaskRemindersEnabled == true,
-            _preferencesService?.TaskReminderTiming ?? TaskReminderTiming.AtDueTime,
-            DateTime.UtcNow);
+
+        if (fields?.IsImportant == true)
+            TaskFields.SetPriority(task, TaskPriority.High);
+
+        if (fields?.Recurrence is { } recurrence && task.DueDate is not null)
+            task.Recurrence = recurrence;
+
+        task.ReminderAtUtc = ComposerDueDate is null && fields?.DueTime is { } dueTime && task.DueDate is DateTime dueDate
+            ? dueDate.Date.Add(dueTime.ToTimeSpan()).ToUniversalTime()
+            : TaskFields.GetDefaultReminderUtc(
+                task.DueDate,
+                _preferencesService?.AreTaskRemindersEnabled == true,
+                _preferencesService?.TaskReminderTiming ?? TaskReminderTiming.AtDueTime,
+                DateTime.UtcNow);
 
         if (!await QueueMutationAsync(new TaskActionRequest(
             task.MailAccountId,
@@ -1602,6 +1638,19 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
             ComposerText = string.Empty;
             ComposerDueDate = null;
         }).ConfigureAwait(false);
+    }
+
+    private async Task<QuickAddTaskFields> ReadQuickAddFieldsAsync(string composerText, AccountTaskList destination)
+    {
+        var analysis = _quickAddAnalysis;
+        if (analysis is null || (analysis.Entities.Count == 0 && string.IsNullOrWhiteSpace(analysis.CleanTitle)) ||
+            !string.Equals(_quickAddAnalysisText, composerText, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var capabilities = await _taskService.GetTaskCapabilitiesAsync(destination.Id).ConfigureAwait(false);
+        return SmartTextDetails.ReadTaskFields(composerText, analysis, capabilities, DateTime.Now);
     }
 
     [RelayCommand]

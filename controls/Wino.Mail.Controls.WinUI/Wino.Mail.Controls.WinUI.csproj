@@ -26,6 +26,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" />
     <PackageReference Include="SkiaSharp" />
+    <!-- WinoSmartTextBox shows what Wino.AI recognized; the contracts package has no dependencies. -->
+    <PackageReference Include="Wino.AI.Abstractions" />
   </ItemGroup>
 
   <ItemGroup>

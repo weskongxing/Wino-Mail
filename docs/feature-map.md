@@ -144,6 +144,14 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | [Wino Assistant](feature-guide.md#wino-assistant) | Type or speak requests that Wino carries out. | yes | yes | no | no | no | partial |
 | [What Wino remembers](feature-guide.md#what-wino-remembers) | Review and forget what the assistant remembers. | yes | yes | no | no | no | yes |
 
+## Local AI
+
+| Feature | What it is | Windows | macOS | iPhone | iPad | Android | Linux |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [AI Features](feature-guide.md#ai-features) | Pro: one switch for Wino's own small models that run on the device. | yes | no | no | no | no | no |
+| [To Do quick add details](feature-guide.md#to-do-quick-add-details) | Pro: dates, times, repeats and importance typed into the quick add box fill the new task. | yes | no | no | no | no | no |
+| [Calendar quick event details](feature-guide.md#calendar-quick-event-details) | Pro: a date, time, duration or place typed into the quick event title fills the event. | yes | no | no | no | no | no |
+
 ## Notifications
 
 | Feature | What it is | Windows | macOS | iPhone | iPad | Android | Linux |
@@ -176,6 +184,7 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [App lock](feature-guide.md#app-lock) | Unlock Wino with Windows Hello or a PIN. | yes | no | no | no | no | partial |
 | [Attachment safety (Windows)](feature-guide.md#attachment-safety-windows) | Scan attachments and warn about runnable files. | yes | no | no | no | no | no |
+| [Attachment content check](feature-guide.md#attachment-content-check) | Pro: warn when an attachment's content does not match its file type. | yes | partial | partial | partial | no | no |
 | [Privacy & security page](feature-guide.md#privacy--security-page) | Privacy and security settings in one page. | yes | yes | yes | yes | yes | yes |
 | [Credential storage](feature-guide.md#credential-storage) | Passwords and tokens kept in the system's secure storage. | yes | yes | yes | yes | ? | yes |
 
