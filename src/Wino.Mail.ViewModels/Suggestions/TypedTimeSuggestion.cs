@@ -98,7 +98,7 @@ public sealed partial class TypedTimeSuggestion : ObservableObject
 
         var pending = new CancellationTokenSource();
         _pending = pending;
-        _ = ResolveAfterPauseAsync(_text, pending.Token);
+        _ = ResolveAfterPauseAsync(_text, _defaultTime(), pending.Token);
     }
 
     /// <summary>Enter in the box: the text is read now. Returns the reading, which is also shown and, when sure, filled.</summary>
@@ -110,7 +110,7 @@ public sealed partial class TypedTimeSuggestion : ObservableObject
         if (!IsActive || string.IsNullOrWhiteSpace(_text))
             return null;
 
-        var result = await ResolveAsync(_text, CancellationToken.None);
+        var result = await ResolveAsync(_text, _defaultTime(), CancellationToken.None);
         await _runOnUiThread(() =>
         {
             if (string.Equals(text, _text, StringComparison.Ordinal))
@@ -200,12 +200,12 @@ public sealed partial class TypedTimeSuggestion : ObservableObject
             local <= now);
     }
 
-    private async Task ResolveAfterPauseAsync(string text, CancellationToken cancellationToken)
+    private async Task ResolveAfterPauseAsync(string text, TimeOnly defaultTime, CancellationToken cancellationToken)
     {
         try
         {
             await Task.Delay(TypingPause, cancellationToken).ConfigureAwait(false);
-            var result = await ResolveAsync(text, cancellationToken).ConfigureAwait(false);
+            var result = await ResolveAsync(text, defaultTime, cancellationToken).ConfigureAwait(false);
 
             await _runOnUiThread(() =>
             {
@@ -222,14 +222,15 @@ public sealed partial class TypedTimeSuggestion : ObservableObject
         }
     }
 
-    private async Task<TypedTime?> ResolveAsync(string text, CancellationToken cancellationToken)
+    /// <summary><paramref name="defaultTime"/> is read on the UI thread before: the head reads it from a picker.</summary>
+    private async Task<TypedTime?> ResolveAsync(string text, TimeOnly defaultTime, CancellationToken cancellationToken)
     {
         if (_localAi is not { } localAi)
             return null;
 
         var framed = await localAi.AnalyzeAsync(Frame + text, AnalyzerProfile.QuickAdd, cancellationToken).ConfigureAwait(false);
         var analysis = Unframe(framed);
-        var result = Resolve(text, analysis, localAi.CreateContext(), _defaultTime());
+        var result = Resolve(text, analysis, localAi.CreateContext(), defaultTime);
         return result is { Band: SuggestionConfidenceBand.Dropped } ? null : result;
     }
 
