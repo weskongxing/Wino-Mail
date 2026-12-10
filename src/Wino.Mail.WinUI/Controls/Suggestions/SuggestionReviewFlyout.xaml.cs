@@ -37,7 +37,8 @@ public sealed partial class SuggestionReviewFlyout : UserControl
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     private void MuteButton_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is SuggestionItemViewModel item)
+        // ItemsRepeater leaves DataContext unset on these rows; the row's item travels in Tag.
+        if ((sender as FrameworkElement)?.Tag is SuggestionItemViewModel item)
             Source?.MuteItemCommand.Execute(item);
     }
 }
