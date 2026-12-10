@@ -72,8 +72,8 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **Where:**
   - All platforms: Welcome screen > "Get started by adding an account", or Settings > Manage Accounts > "Add Account". On Android the Add Account action is the “+” button in the Manage Accounts app bar.
   - The address-first page ("Where is your mailbox?") has "Choose the provider", "Set up manually" and "Advanced setup".
-- **Needs:** Free use allows 3 mail accounts. More need the Unlimited Accounts add-on (see Wino Account).
-- **Code:** `src/Wino.Mail.WinUI/Views/Account/AccountSetupPage.xaml`, `src/Wino.Mail.ViewModels/Data/AccountSetupNavigation.cs`, `src/Wino.Core.Domain/Constants.cs` (`FreeAccountLimit = 3`)
+- **Needs:** This fork supports adding and importing mail accounts without a local account limit.
+- **Code:** `src/Wino.Mail.WinUI/Views/Account/AccountSetupPage.xaml`, `src/Wino.Mail.ViewModels/Data/AccountSetupNavigation.cs`, `src/Wino.Mail.ViewModels/AccountManagementViewModel.cs`
 
 ### Supported providers
 - **What:** The kinds of account Wino can connect.
@@ -152,11 +152,11 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **Code:** `src/Wino.Mail.WinUI/Views/Settings/WinoAccountManagementPage.xaml`
 
 ### Free vs paid
-- **What:** Wino Mail is free with up to 3 mail accounts, plus Mail, Calendar, Contacts and To Do. There are two optional add-ons:
-  - **Unlimited Accounts:** a one-time purchase that removes the 3-account limit.
+- **What:** This fork has no local mail account limit. Mail, Calendar, Contacts and To Do are available for free. There are two optional add-ons:
+  - **Unlimited Accounts:** an upstream add-on. This fork does not require it to add mail accounts.
   - **Wino Intelligence:** a monthly subscription. Daily briefing, smart labels, summaries, translations, rewrites, and Wino Assistant on Windows, Mac and Linux.
   - Add-ons bought with a Wino Account follow you to every device where you sign in.
-- **Where:** Settings > Wino Account > "Wino Add-Ons". Settings > Wino Intelligence. Settings > Manage Accounts shows "Upgrade to Unlimited Accounts" when the limit is reached. Buying works per platform as follows:
+- **Where:** Settings > Wino Account > "Wino Add-Ons". Settings > Wino Intelligence. Buying works per platform as follows:
   - Windows: Microsoft Store or Wino Account web checkout. A Store purchase can be redeemed into the Wino Account ("Microsoft Store purchase found" > "Redeem").
   - macOS: "Choose where to buy": App Store builds offer the Apple App Store; there is also Wino Account checkout. "Restore Purchases" and "App Store purchase found" are available.
   - iPhone and iPad: Apple App Store or "Stripe with Wino Account"; "App Store purchase found" redeem.

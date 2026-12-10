@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -22,7 +22,7 @@ public abstract partial class AccountManagementPageViewModelBase : CoreBaseViewM
     public ObservableCollection<IAccountProviderDetailViewModel> Accounts { get; set; } = [];
     public ObservableCollection<IAccountProviderDetailViewModel> StartupAccounts { get; } = [];
 
-    public bool IsPurchasePanelVisible => !HasUnlimitedAccountProduct && PlatformCapabilities.Purchases;
+    public bool IsPurchasePanelVisible => false;
     public int UsedAccountCount => Accounts?.Sum(account => account.HoldingAccountCount) ?? 0;
     public bool IsAccountCreationAlmostOnLimit => UsedAccountCount == FREE_ACCOUNT_COUNT - 1;
     public bool HasAccountsDefined => Accounts != null && Accounts.Any();
@@ -60,14 +60,6 @@ public abstract partial class AccountManagementPageViewModelBase : CoreBaseViewM
             : Translator.UnlimitedAccountsPurchaseDialog_WinoAccountSignInRequired;
 
     public int FREE_ACCOUNT_COUNT { get; } = Constants.FreeAccountLimit;
-
-    // Debug builds hold lab accounts next to real ones, so they never block account creation.
-    // The usage meter and purchase UI keep working so they can still be tested.
-#if DEBUG
-    private const bool IsFreeAccountLimitEnforced = false;
-#else
-    private const bool IsFreeAccountLimitEnforced = true;
-#endif
 
     protected IDialogServiceBase DialogService { get; }
     protected INavigationService NavigationService { get; }
@@ -172,7 +164,6 @@ public abstract partial class AccountManagementPageViewModelBase : CoreBaseViewM
         {
             HasUnlimitedAccountProduct = hasUnlimitedAccountProduct;
             IsWinoAccountSignedIn = isWinoAccountSignedIn;
-            IsAccountCreationBlocked = IsFreeAccountLimitEnforced && !hasUnlimitedAccountProduct && UsedAccountCount >= FREE_ACCOUNT_COUNT;
         });
     }
 
