@@ -1,4 +1,4 @@
-name: Build mc00Mail Windows MSIX
+name: Build Wino Mail Windows MSIX
 
 on:
   workflow_dispatch:
@@ -37,13 +37,10 @@ jobs:
           $targetPublisher = 'CN=51FBDAF3-E212-4149-89A2-A2636B3BC911'
           if ($identity.Name -cne $targetName -or $identity.Publisher -cne $targetPublisher -or
               [version]$identity.Version -le [version]'2.2.13.0') {
-              throw 'The manifest does not target the installed mc00Mail package.'
+              throw 'The manifest does not match the original Windows package identity or required update version.'
           }
 
-          $manifest.Package.Properties.DisplayName = 'mc00Mail'
           $mail = $manifest.SelectSingleNode("//*[local-name()='Application'][@Id='App']/*[local-name()='VisualElements']")
-          $mail.SetAttribute('DisplayName', 'mc00Mail')
-          $manifest.Save($manifestPath)
 
           $buildProperties = @(
               '-p:Configuration=Release',
@@ -79,6 +76,12 @@ jobs:
                   throw 'The built MSIX identity, version or architecture differs from the expected update.'
               }
 
+              $builtMail = $builtManifest.SelectSingleNode("//*[local-name()='Application'][@Id='App']/*[local-name()='VisualElements']")
+              if ($builtManifest.Package.Properties.DisplayName -cne $manifest.Package.Properties.DisplayName -or
+                  $builtMail.GetAttribute('DisplayName') -cne $mail.GetAttribute('DisplayName')) {
+                  throw 'The built MSIX did not preserve the original app display names.'
+              }
+
               foreach ($app in $builtManifest.Package.Applications.Application) {
                   if ($app.Executable -and !$archive.GetEntry($app.Executable.Replace('\', '/'))) {
                       throw "The built MSIX is missing executable $($app.Executable)."
@@ -87,8 +90,8 @@ jobs:
           }
           finally { $archive.Dispose() }
 
-          $filename = "mc00Mail-$($built.Version)-x64-unsigned.msix"
-          Copy-Item -LiteralPath $packages[0].FullName -Destination (Join-Path $outputDir $filename)
+
+          Copy-Item -LiteralPath $packages[0].FullName -Destination $outputDir
           Get-ChildItem -LiteralPath $packageDir -Recurse -File |
               Where-Object { $_.DirectoryName -match '[\\/]Dependencies([\\/]|$)' -and
                              $_.Extension -in '.appx', '.msix', '.appxbundle', '.msixbundle' -and
@@ -101,6 +104,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mc00Mail-windows-x64
+          name: Wino-Mail-windows-x64
           path: ${{ runner.temp }}/wino-artifact/
           if-no-files-found: error
