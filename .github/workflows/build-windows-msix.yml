@@ -62,7 +62,7 @@ jobs:
           dotnet msbuild $project -restore -t:Build -m -nr:false @buildProperties
 
           $packages = @(Get-ChildItem -LiteralPath $packageDir -Filter '*.msix' -Recurse -File |
-              Where-Object BaseName -Like "$targetName*")
+              Where-Object Name -EQ "Wino.Mail.WinUI_$($identity.Version)_x64.msix")
           if ($packages.Count -ne 1) {
               throw "Expected one main MSIX, found $($packages.Count)."
           }
