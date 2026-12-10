@@ -55,13 +55,44 @@ public partial class CalendarPageViewModel
     /// </summary>
     public bool SubmitQuickEventTimeText(string text, bool isStart)
     {
-        if (string.IsNullOrWhiteSpace(text) || CurrentSettings is null || CurrentSettings.GetTimeSpan(text) is not null ||
+        if (!string.IsNullOrWhiteSpace(text) && CurrentSettings?.GetTimeSpan(text) is TimeSpan typed)
+            return SubmitQuickEventClockTime(typed, isStart);
+
+        if (string.IsNullOrWhiteSpace(text) || CurrentSettings is null ||
             LocalAi is not { } localAi || !QuickEventTimeSuggestions.IsActive)
         {
             return false;
         }
 
         _ = OfferQuickEventTimeAsync(localAi, text, isStart);
+        return true;
+    }
+
+    /// <summary>
+    /// A clock time typed in a time box ("8pm", "20:00") is shown in the box's own format. A new start keeps the event's
+    /// length, so typing a start later than the end does not leave an event that cannot be saved.
+    /// </summary>
+    private bool SubmitQuickEventClockTime(TimeSpan typed, bool isStart)
+    {
+        if (CurrentSettings is not { } settings || IsAllDay)
+            return false;
+
+        if (!isStart)
+        {
+            SelectedEndTimeString = settings.GetTimeString(typed);
+            return true;
+        }
+
+        var length = QuickEventDefaultDuration;
+        if (settings.GetTimeSpan(SelectedStartTimeString) is TimeSpan currentStart &&
+            settings.GetTimeSpan(SelectedEndTimeString) is TimeSpan currentEnd &&
+            currentEnd > currentStart)
+        {
+            length = currentEnd - currentStart;
+        }
+
+        var end = typed + length;
+        SelectQuickEventTimeRange(typed, end.Days > 0 ? new TimeSpan(23, 59, 0) : end);
         return true;
     }
 
