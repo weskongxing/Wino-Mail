@@ -49,8 +49,10 @@
             ActionButtonContent="{x:Bind domain:Translator.Buttons_Apply, Mode=OneTime}"
             AutomationProperties.AutomationId="SuggestionTip"
             CloseButtonContent="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
+            ActionButtonClick="Tip_ButtonClick"
+            CloseButtonClick="Tip_ButtonClick"
+            Closed="Tip_Closed"
             IsLightDismissEnabled="False"
-            IsOpen="{x:Bind Source.IsTipOpen, Mode=TwoWay}"
             PreferredPlacement="Top"
             Subtitle="{x:Bind Source.Message, Mode=OneWay}"
             Target="{x:Bind Target, Mode=OneWay}" />

@@ -25,6 +25,7 @@ public sealed partial class SuggestionPresenter : UserControl
 
     private SmartSuggestionSource? _observed;
     private bool _isShowingReview;
+    private bool _returnsFocusAfterTip;
 
     [GeneratedDependencyProperty]
     public partial SmartSuggestionSource? Source { get; set; }
@@ -76,6 +77,7 @@ public sealed partial class SuggestionPresenter : UserControl
     {
         Observe(null);
         ReviewFlyout.Hide();
+        Tip.IsOpen = false;
     }
 
     private void Observe(SmartSuggestionSource? source)
@@ -101,6 +103,7 @@ public sealed partial class SuggestionPresenter : UserControl
         }
 
         UpdateVariant();
+        UpdateTip();
     }
 
     private void SourcePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -113,6 +116,30 @@ public sealed partial class SuggestionPresenter : UserControl
             case nameof(SmartSuggestionSource.IsReviewOpen):
                 UpdateReview();
                 break;
+            case nameof(SmartSuggestionSource.IsTipOpen):
+                UpdateTip();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The tip is opened from code, and only while this presenter is loaded: a page that was navigated away from keeps
+    /// its bindings, and a bound tip would open with no target at the window's corner.
+    /// </summary>
+    private void UpdateTip() => Tip.IsOpen = IsLoaded && _observed is { IsTipOpen: true };
+
+    /// <summary>Apply or Dismiss in the tip had focus; the closing tip would drop it at the window's first control.</summary>
+    private void Tip_ButtonClick(TeachingTip sender, object args) => _returnsFocusAfterTip = true;
+
+    private void Tip_Closed(TeachingTip sender, TeachingTipClosedEventArgs args)
+    {
+        if (args.Reason != TeachingTipCloseReason.Programmatic && _observed is { } source)
+            source.IsTipOpen = false;
+
+        if (_returnsFocusAfterTip)
+        {
+            _returnsFocusAfterTip = false;
+            DispatcherQueue.TryEnqueue(() => Target?.Focus(FocusState.Programmatic));
         }
     }
 
