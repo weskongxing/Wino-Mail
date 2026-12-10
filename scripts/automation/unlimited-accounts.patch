@@ -1,0 +1,91 @@
+diff --git a/src/Wino.Mail.ViewModels/AccountManagementViewModel.cs b/src/Wino.Mail.ViewModels/AccountManagementViewModel.cs
+--- a/src/Wino.Mail.ViewModels/AccountManagementViewModel.cs
++++ b/src/Wino.Mail.ViewModels/AccountManagementViewModel.cs
+@@ -136,30 +136,14 @@ protected override void UnregisterRecipients()
+     }
+ 
+     [RelayCommand]
+-    private async Task AddNewAccountAsync()
++    private Task AddNewAccountAsync()
+     {
+-        if (IsAccountCreationBlocked)
+-        {
+-            // Nothing is sold on this platform (Android v1): explain the limit without a purchase button.
+-            if (!PlatformCapabilities.Purchases)
+-            {
+-                await DialogService.ShowMessageAsync(Translator.DialogMessage_AccountLimitMessage, Translator.DialogMessage_AccountLimitTitle, WinoCustomMessageDialogIcon.Warning);
+-                return;
+-            }
+-
+-            var isPurchaseClicked = await DialogService.ShowConfirmationDialogAsync(Translator.DialogMessage_AccountLimitMessage, Translator.DialogMessage_AccountLimitTitle, Translator.Buttons_Purchase);
+-
+-            if (!isPurchaseClicked) return;
+-
+-            await PurchaseUnlimitedAccountAsync();
+-
+-            return;
+-        }
+-
+         Messenger.Send(new BreadcrumbNavigationRequested(
+             Translator.WelcomeWizard_Step2Title,
+             AccountSetupNavigation.GetAddAccountPage(PlatformCapabilities),
+             ProviderSelectionNavigationContext.CreateForSettingsAddAccount()));
++
++        return Task.CompletedTask;
+     }
+ 
+     public Task StartAddNewAccountAsync() => AddNewAccountAsync();
+@@ -171,12 +155,6 @@ private async Task AddNewAccountAsync()
+     [RelayCommand]
+     private async Task ImportFromOtherMailClientsAsync()
+     {
+-        if (IsAccountCreationBlocked)
+-        {
+-            await AddNewAccountAsync();
+-            return;
+-        }
+-
+         var selected = await MailDialogService.ShowMailClientImportDialogAsync();
+         if (selected is not { Count: > 0 })
+             return;
+diff --git a/src/Wino.Mail.ViewModels/Common/AccountManagementPageViewModelBase.cs b/src/Wino.Mail.ViewModels/Common/AccountManagementPageViewModelBase.cs
+--- a/src/Wino.Mail.ViewModels/Common/AccountManagementPageViewModelBase.cs
++++ b/src/Wino.Mail.ViewModels/Common/AccountManagementPageViewModelBase.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.ObjectModel;
+ using System.Linq;
+ using System.Threading.Tasks;
+@@ -22,7 +22,7 @@ public abstract partial class AccountManagementPageViewModelBase : CoreBaseViewM
+     public ObservableCollection<IAccountProviderDetailViewModel> Accounts { get; set; } = [];
+     public ObservableCollection<IAccountProviderDetailViewModel> StartupAccounts { get; } = [];
+ 
+-    public bool IsPurchasePanelVisible => !HasUnlimitedAccountProduct && PlatformCapabilities.Purchases;
++    public bool IsPurchasePanelVisible => false;
+     public int UsedAccountCount => Accounts?.Sum(account => account.HoldingAccountCount) ?? 0;
+     public bool IsAccountCreationAlmostOnLimit => UsedAccountCount == FREE_ACCOUNT_COUNT - 1;
+     public bool HasAccountsDefined => Accounts != null && Accounts.Any();
+@@ -61,14 +61,6 @@ public abstract partial class AccountManagementPageViewModelBase : CoreBaseViewM
+ 
+     public int FREE_ACCOUNT_COUNT { get; } = Constants.FreeAccountLimit;
+ 
+-    // Debug builds hold lab accounts next to real ones, so they never block account creation.
+-    // The usage meter and purchase UI keep working so they can still be tested.
+-#if DEBUG
+-    private const bool IsFreeAccountLimitEnforced = false;
+-#else
+-    private const bool IsFreeAccountLimitEnforced = true;
+-#endif
+-
+     protected IDialogServiceBase DialogService { get; }
+     protected INavigationService NavigationService { get; }
+     protected IAccountService AccountService { get; }
+@@ -172,7 +164,6 @@ await ExecuteUIThread(() =>
+         {
+             HasUnlimitedAccountProduct = hasUnlimitedAccountProduct;
+             IsWinoAccountSignedIn = isWinoAccountSignedIn;
+-            IsAccountCreationBlocked = IsFreeAccountLimitEnforced && !hasUnlimitedAccountProduct && UsedAccountCount >= FREE_ACCOUNT_COUNT;
+         });
+     }
+ 
