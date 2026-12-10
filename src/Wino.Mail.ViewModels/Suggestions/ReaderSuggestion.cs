@@ -109,6 +109,14 @@ public static class ReaderSuggestionBuilder
             if (sure[i].Value is not DateValue day || day.Date < today)
                 continue;
 
+            // "on Tuesday, December 15 at 3 PM" is read as two dates of the same day; the time sits next to the last one.
+            while (i + 1 < sure.Count && sure[i + 1].Value is DateValue sameDay && sameDay.Date == day.Date &&
+                   DetectedDateMapping.AreAdjacent(sure[i].End, sure[i + 1].Start))
+            {
+                i++;
+                day = sameDay;
+            }
+
             EntityValue? time = null;
             if (i + 1 < sure.Count && DetectedDateMapping.CanPair(day, sure[i + 1].Value) && DetectedDateMapping.AreAdjacent(sure[i].End, sure[i + 1].Start))
                 time = sure[i + 1].Value;

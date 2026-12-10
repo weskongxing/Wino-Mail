@@ -937,6 +937,7 @@
                                     <coreControls:WinoFontIcon
                                         VerticalAlignment="Center"
                                         AutomationProperties.AccessibilityView="Raw"
+                                        FontFamily="{ThemeResource WinoIconFontFamily}"
                                         FontSize="14"
                                         Icon="{x:Bind Glyph}" />
                                     <TextBlock
