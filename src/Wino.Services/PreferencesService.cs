@@ -1177,6 +1177,12 @@ public partial class PreferencesService(IConfigurationService configurationServi
         set => SetPropertyAndSave(nameof(IsLocalAiEnabled), value);
     }
 
+    public string SuggestionMuteKeys
+    {
+        get => _configurationService.Get(nameof(SuggestionMuteKeys), string.Empty);
+        set => SetPropertyAndSave(nameof(SuggestionMuteKeys), value);
+    }
+
     public bool IsVoiceAutoConfirmEnabled
     {
         get => _configurationService.Get(nameof(IsVoiceAutoConfirmEnabled), false);

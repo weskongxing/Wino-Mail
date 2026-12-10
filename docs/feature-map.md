@@ -149,6 +149,7 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | Feature | What it is | Windows | macOS | iPhone | iPad | Android | Linux |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [AI Features](feature-guide.md#ai-features) | Pro: one switch for Wino's own small models that run on the device. | yes | no | no | no | no | no |
+| [Details found while typing](feature-guide.md#details-found-while-typing) | To Do quick add fills the due date, repeat and importance it reads, shown on one line you can review or take back. | yes | no | no | no | no | no |
 
 ## Notifications
 

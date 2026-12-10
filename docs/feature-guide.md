@@ -1027,6 +1027,18 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **Needs:** Pro (every user is entitled until the business plan ships), and a device that can run ONNX Runtime: Windows x64 or ARM64, macOS on Apple silicon, Linux x64, iPhone and iPad. Opening the page starts the runtime once, so a device that cannot run it shows the message right away. Turning the switch off unloads the models; Windows also unloads them when it reports high memory use.
 - **Code:** `src/Wino.Mail.WinUI/Views/Settings/AppPreferencesPage.xaml`, `src/Wino.Mail.ViewModels/AppPreferencesPageViewModel.cs`, `src/Wino.Services/LocalAi/LocalAiAvailability.cs`, `src/Wino.Services/LocalAi/WinoAiRuntimeState.cs`, `src/Wino.Services/LocalAi/LocalAiService.cs`, `src/Wino.Mail.WinUI/App.LocalAi.cs`, the Wino.AI packages (repository Wino-AI)
 
+### Details found while typing
+- **What:** While you type a task in the To Do quick add box, Wino's local model reads the due date and time (one detail, such as "Tomorrow, 20:00"), the repeat and the importance, limited to what the list can store (Google Tasks: due day only). Sure details are used at once and shown on one quiet line under the box (sparkle, the values joined with " · ", a chevron and a cross). The text in the box never changes while you type; the recognized words leave the title only when the task is added. Unsure details are not used; the line asks "Did you mean …?". A bare hour is read as people mean it: 1 to 6 is afternoon, 7 to 11 morning unless it already passed today and no day or repeat was written, 12 noon.
+  - Esc, or the line's cross ("Don't use these details"), takes the details back and keeps the text; nothing is filled on its own again for that task. A second Esc does what Esc did before.
+  - Selecting the line, Ctrl+. or Alt+Down opens "Found details": one row per detail with a check box, its value and the words it came from. Unchecking a row leaves that detail out at once; Enter, Esc, Done or a click outside closes it and keeps the choice. After Esc the rows come back unchecked, so one detail can be used again. The eye button on a row ("Don't suggest for '…'") never suggests that detail for those words again.
+  - Screen readers hear one announcement a second after typing stops ("Due date: Tomorrow, 20:00. Escape removes it.") and "Task added, …" after Enter. Focus never moves on its own.
+- **Where:**
+  - Windows: To Do > the quick add box at the bottom of a list.
+  - macOS and Linux: planned.
+  - iPhone, iPad and Android: no.
+- **Needs:** AI Features on (Pro) and the local model on the device. Debug builds of Windows can switch the style (strip, tip, filled without a line, review popup, or this preview line) in Settings > General.
+- **Code:** `src/Wino.Mail.ViewModels/Suggestions/` (`SmartSuggestionSource`, `SuggestionItem`, `SuggestionItemViewModel`, `SuggestionMuteStore`), `src/Wino.Mail.ViewModels/Helpers/SmartTextDetails.cs`, `src/Wino.Mail.ViewModels/ToDoPageViewModel.cs`, `src/Wino.Mail.WinUI/Controls/Suggestions/` (`SuggestionPresenter`, `SuggestionPreviewLine`, `SuggestionReviewFlyout`), `src/Wino.Mail.WinUI/Views/ToDo/ToDoPage.xaml`
+
 ---
 
 ## Notifications

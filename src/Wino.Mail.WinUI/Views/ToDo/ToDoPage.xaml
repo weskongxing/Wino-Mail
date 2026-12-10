@@ -1028,7 +1028,24 @@
                         KeyDown="ComposerTextBox_KeyDown"
                         LostFocus="ComposerTextBox_LostFocus"
                         PlaceholderText="{x:Bind ViewModel.ComposerPlaceholder, Mode=OneWay}"
+                        PreviewKeyDown="ComposerTextBox_PreviewKeyDown"
                         Text="{x:Bind ViewModel.ComposerText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <!--
+                        What the local model read in the text (due date and time, repeat, importance), shown by the page
+                        under the box, never inside it. Declared before the Add button so it is the next tab stop.
+                    -->
+                    <suggestions:SuggestionPresenter
+                        x:Name="QuickAddSuggestionPresenter"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Grid.ColumnSpan="2"
+                        Margin="4,0,0,0"
+                        AutomationProperties.AutomationId="ToDoQuickAddSuggestion"
+                        ReserveSpace="{x:Bind ViewModel.IsComposerExpanded, Mode=OneWay}"
+                        Source="{x:Bind ViewModel.QuickAddSuggestions, Mode=OneTime}"
+                        Target="{x:Bind ComposerTextBox}" />
+
                     <Button
                         Grid.Column="2"
                         VerticalAlignment="Center"
@@ -1038,25 +1055,6 @@
                         Style="{StaticResource AccentButtonStyle}"
                         Visibility="{x:Bind winuiHelpers:XamlHelpers.BoolToVisibilityConverter(ViewModel.IsComposerExpanded), Mode=OneWay}" />
 
-                    <!--  What the local model read in the text: due date, repeat, importance. Shown by the page, not inside the box.  -->
-                    <suggestions:SuggestionStrip
-                        Grid.Row="1"
-                        Grid.Column="1"
-                        Grid.ColumnSpan="2"
-                        Margin="0,6,0,0"
-                        AutomationProperties.AutomationId="ToDoQuickAddSuggestion"
-                        Source="{x:Bind ViewModel.QuickAddSuggestions, Mode=OneTime}" />
-                    <TeachingTip
-                        Title="{x:Bind domain:Translator.SmartSuggestion_TipTitle, Mode=OneTime}"
-                        ActionButtonCommand="{x:Bind ViewModel.QuickAddSuggestions.ApplyCommand, Mode=OneTime}"
-                        ActionButtonContent="{x:Bind domain:Translator.Buttons_Apply, Mode=OneTime}"
-                        AutomationProperties.AutomationId="ToDoQuickAddSuggestionTip"
-                        CloseButtonContent="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
-                        IsLightDismissEnabled="False"
-                        IsOpen="{x:Bind ViewModel.QuickAddSuggestions.IsTipOpen, Mode=TwoWay}"
-                        PreferredPlacement="Top"
-                        Subtitle="{x:Bind ViewModel.QuickAddSuggestions.Message, Mode=OneWay}"
-                        Target="{x:Bind ComposerTextBox}" />
                 </Grid>
             </Border>
         </Grid>

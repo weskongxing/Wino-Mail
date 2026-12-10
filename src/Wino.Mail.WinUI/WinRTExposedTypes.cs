@@ -40,6 +40,8 @@ using WinRT;
 
 [assembly: GeneratedWinRTExposedExternalType(typeof(AccountCalendarViewModel))]
 [assembly: GeneratedWinRTExposedExternalType(typeof(SmartSuggestionSource))]
+[assembly: GeneratedWinRTExposedExternalType(typeof(SuggestionItemViewModel))]
+[assembly: GeneratedWinRTExposedExternalType(typeof(ObservableCollection<SuggestionItemViewModel>))]
 [assembly: GeneratedWinRTExposedExternalType(typeof(ReaderSuggestion))]
 [assembly: GeneratedWinRTExposedExternalType(typeof(ObservableCollection<ReaderSuggestion>))]
 [assembly: GeneratedWinRTExposedExternalType(typeof(MailClientImportItem))]

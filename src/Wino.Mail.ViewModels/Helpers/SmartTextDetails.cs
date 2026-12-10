@@ -7,6 +7,7 @@ using System.Text;
 using Wino.AI;
 using Wino.Core.Domain;
 using Wino.Core.Domain.Models.Tasks;
+using Wino.Mail.ViewModels.Suggestions;
 
 namespace Wino.Mail.ViewModels.Helpers;
 
@@ -69,56 +70,150 @@ public static class SmartTextDetails
     /// only, so it gets no time, recurrence or importance. A time or recurrence without a date falls on the reference day.
     /// </summary>
     public static QuickAddTaskFields ReadTaskFields(string text, TextAnalysis analysis, TaskCapabilities capabilities, DateTime referenceLocal)
-    {
-        var date = First<DateValue>(analysis)?.Date ?? First<DateRangeValue>(analysis)?.Start;
-        var time = analysis.Entities.Select(entity => entity.Value).OfType<TimeValue>().Select(value => value.Time).FirstOrDefault(value => value.HasValue)
-            ?? First<TimeRangeValue>(analysis)?.Start;
-        var recurrence = capabilities.SupportsRecurrence ? TaskFields.NormalizeRecurrence(First<RecurrenceValue>(analysis)?.RRule) : null;
-        var dueTime = capabilities.SupportsReminder ? time : null;
-
-        if (date is null && (dueTime is not null || recurrence is not null))
-            date = DateOnly.FromDateTime(referenceLocal);
-
-        return new QuickAddTaskFields(
-            ResolveTitle(text, analysis),
-            date?.ToDateTime(TimeOnly.MinValue),
-            dueTime,
-            recurrence,
-            capabilities.SupportsImportance && Has(analysis, EntityKind.Priority));
-    }
+        => ReadTaskParts(text, analysis, capabilities, referenceLocal).Fields;
 
     /// <summary>
-    /// What a quick add text will set on the task, as one line: "Title: Pay rent · Due date: Tomorrow, 20:00 · Repeat:
-    /// Every month · Important". Null when the text sets nothing. <paramref name="includeDue"/> is false when the user
-    /// already picked a due date, which wins.
+    /// The details a quick add text sets on a new task, one per field: When (date and time as one detail), Repeat,
+    /// Priority, then Title (the text without the recognized words). Null when the text sets nothing.
+    /// <paramref name="includeDue"/> is false when the user already picked a due date, which wins.
     /// </summary>
-    public static string? DescribeTaskFields(string text, QuickAddTaskFields fields, AnalysisContext context, bool includeDue)
+    public static List<SuggestionItem>? BuildTaskItems(
+        string text,
+        TextAnalysis analysis,
+        TaskCapabilities capabilities,
+        AnalysisContext context,
+        AnalyzerProfile profile,
+        bool includeDue,
+        out QuickAddTaskFields fields)
     {
-        var culture = CultureInfo.CurrentCulture;
-        var parts = new List<string>(4);
+        var parts = ReadTaskParts(text, analysis, capabilities, context.ReferenceLocal);
+        fields = parts.Fields;
 
-        if (includeDue && fields.DueDate is DateTime dueDate)
+        var culture = CultureInfo.CurrentCulture;
+        var items = new List<SuggestionItem>(4);
+
+        if (includeDue && fields.DueDate is DateTime dueDate && (parts.Date is not null || parts.Time is not null))
         {
             var due = FormatDate(DateOnly.FromDateTime(dueDate), context, culture);
             if (fields.DueTime is TimeOnly dueTime)
                 due = $"{due}, {FormatTime(dueTime, context, culture)}";
 
-            parts.Add(Label(Translator.ToDoPage_DueDate, due));
+            var used = new[] { parts.Date, parts.Time }.OfType<TextEntity>().ToList();
+            items.Add(Item(SuggestionField.When, Translator.ToDoPage_DueDate, due, SourceOf(text, used), used, profile));
         }
 
-        if (fields.Recurrence is not null)
-            parts.Add(Label(Translator.ToDoPage_Repeat, TaskRecurrenceRule.Describe(fields.Recurrence, culture)));
+        if (fields.Recurrence is not null && parts.Recurrence is { } recurrence)
+        {
+            items.Add(Item(
+                SuggestionField.Repeat,
+                Translator.ToDoPage_Repeat,
+                TaskRecurrenceRule.Describe(fields.Recurrence, culture),
+                recurrence.Text,
+                [recurrence],
+                profile));
+        }
 
-        if (fields.IsImportant)
-            parts.Add(Translator.ToDoPage_Important);
+        if (fields.IsImportant && parts.Priority is { } priority)
+            items.Add(Item(SuggestionField.Priority, Translator.SmartSuggestion_Priority, Translator.ToDoPage_Important, priority.Text, [priority], profile));
 
-        if (parts.Count == 0)
+        if (items.Count == 0)
             return null;
 
         if (!string.Equals(fields.Title, (text ?? string.Empty).Trim(), StringComparison.Ordinal))
-            parts.Insert(0, Label(Translator.SmartSuggestion_Title, fields.Title));
+            items.Add(new SuggestionItem(SuggestionField.Title, Translator.SmartSuggestion_Title, fields.Title, string.Empty, 1f, string.Empty));
 
-        return Join(parts);
+        return items;
+    }
+
+    /// <summary>
+    /// A bare hour ("at 8", <see cref="TimeValue.AmPmInferred"/>) read the way people mean it: 1 to 6 is afternoon; 7 to
+    /// 11 is morning, unless that hour already passed today and no date was written, then evening; 12 is noon.
+    /// A time with am/pm, a part of day or a 24-hour form is kept as written.
+    /// </summary>
+    public static TimeOnly ResolveTime(TimeValue value, bool hasDate, DateTime referenceLocal)
+    {
+        if (value.Time is not TimeOnly time)
+            return default;
+
+        if (!value.AmPmInferred || value.Part is not null || time.Hour is 0 or > 12)
+            return time;
+
+        if (time.Hour is >= 1 and <= 6)
+            return time.AddHours(12);
+
+        if (time.Hour is >= 7 and <= 11 && !hasDate && TimeOnly.FromDateTime(referenceLocal) > time)
+            return time.AddHours(12);
+
+        return time;
+    }
+
+    private static QuickAddTaskParts ReadTaskParts(string text, TextAnalysis analysis, TaskCapabilities capabilities, DateTime referenceLocal)
+    {
+        var dateEntity = analysis.Entities.FirstOrDefault(static entity => entity.Value is DateValue or DateRangeValue);
+        var timeEntity = analysis.Entities.FirstOrDefault(static entity => entity.Value is TimeValue { Time: not null })
+            ?? analysis.Entities.FirstOrDefault(static entity => entity.Value is TimeRangeValue);
+        var recurrenceEntity = capabilities.SupportsRecurrence
+            ? analysis.Entities.FirstOrDefault(static entity => entity.Value is RecurrenceValue)
+            : null;
+        var priorityEntity = capabilities.SupportsImportance
+            ? analysis.Entities.FirstOrDefault(static entity => entity.Kind == EntityKind.Priority)
+            : null;
+
+        DateOnly? date = dateEntity?.Value switch
+        {
+            DateValue value => value.Date,
+            DateRangeValue range => range.Start,
+            _ => null
+        };
+
+        var recurrence = recurrenceEntity?.Value is RecurrenceValue rule ? TaskFields.NormalizeRecurrence(rule.RRule) : null;
+
+        // A recurrence names its days, so "every monday at 9" is not about whether 9 passed today.
+        TimeOnly? time = timeEntity?.Value switch
+        {
+            TimeValue value => ResolveTime(value, date is not null || recurrence is not null, referenceLocal),
+            TimeRangeValue range => range.Start,
+            _ => null
+        };
+
+        var dueTime = capabilities.SupportsReminder ? time : null;
+        if (dueTime is null)
+            timeEntity = null;
+
+        if (date is null && (dueTime is not null || recurrence is not null))
+            date = DateOnly.FromDateTime(referenceLocal);
+
+        var fields = new QuickAddTaskFields(
+            ResolveTitle(text, analysis),
+            date?.ToDateTime(TimeOnly.MinValue),
+            dueTime,
+            recurrence,
+            priorityEntity is not null);
+
+        return new QuickAddTaskParts(fields, dateEntity, timeEntity, recurrence is null ? null : recurrenceEntity, priorityEntity);
+    }
+
+    private static SuggestionItem Item(SuggestionField field, string label, string value, string source, List<TextEntity> entities, AnalyzerProfile profile)
+        => new(
+            field,
+            label,
+            value,
+            source,
+            entities.Count == 0 ? 1f : entities.Min(static entity => entity.Confidence),
+            SuggestionMuteStore.CreateKey(profile, field, source));
+
+    /// <summary>The typed words a detail came from: one span when they sit close together ("8 PM tomorrow"), else each joined.</summary>
+    public static string SourceOf(string text, List<TextEntity> entities)
+    {
+        if (entities.Count == 0)
+            return string.Empty;
+
+        var start = entities.Min(static entity => entity.Start);
+        var end = entities.Max(static entity => entity.End);
+        if (start >= 0 && end <= text.Length && end > start && end - start <= 40)
+            return text[start..end].Trim();
+
+        return string.Join(" … ", entities.OrderBy(static entity => entity.Start).Select(static entity => entity.Text.Trim()));
     }
 
     public static string Label(string name, string value)
@@ -168,4 +263,21 @@ public static class SmartTextDetails
 }
 
 /// <summary>The fields a quick add text sets on a new task. <see cref="DueTime"/> becomes the reminder.</summary>
-public sealed record QuickAddTaskFields(string Title, DateTime? DueDate, TimeOnly? DueTime, string? Recurrence, bool IsImportant);
+public sealed record QuickAddTaskFields(string Title, DateTime? DueDate, TimeOnly? DueTime, string? Recurrence, bool IsImportant)
+{
+    /// <summary>Only the accepted fields. Repeat keeps its start day even without When, because a recurrence needs one.</summary>
+    public QuickAddTaskFields Limit(IReadOnlySet<SuggestionField> accepted, string rawTitle)
+    {
+        var when = accepted.Contains(SuggestionField.When);
+        var repeat = accepted.Contains(SuggestionField.Repeat) && Recurrence is not null;
+
+        return new QuickAddTaskFields(
+            accepted.Contains(SuggestionField.Title) ? Title : rawTitle,
+            when || repeat ? DueDate : null,
+            when ? DueTime : null,
+            repeat ? Recurrence : null,
+            accepted.Contains(SuggestionField.Priority) && IsImportant);
+    }
+}
+
+internal sealed record QuickAddTaskParts(QuickAddTaskFields Fields, TextEntity? Date, TextEntity? Time, TextEntity? Recurrence, TextEntity? Priority);

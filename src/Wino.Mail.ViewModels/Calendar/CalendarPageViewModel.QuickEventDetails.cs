@@ -88,16 +88,16 @@ public partial class CalendarPageViewModel
             return ValueTask.FromResult<SmartSuggestionProposal?>(null);
 
         var context = LocalAi.CreateContext();
-        var used = new List<TextEntity>(4);
+        var whenEntities = new List<TextEntity>(3);
         var when = new List<string>(3);
-        var parts = new List<string>(3);
+        var items = new List<SuggestionItem>(3);
 
         void UseTime(TextEntity? entity)
         {
             if (entity is null)
                 return;
 
-            used.Add(entity);
+            whenEntities.Add(entity);
             when.Add(SmartTextDetails.FormatChip(entity, context) ?? entity.Text);
         }
 
@@ -112,29 +112,39 @@ public partial class CalendarPageViewModel
                 UseTime(analysis.Entities.FirstOrDefault(static entity => entity.Value is DurationValue));
         }
 
-        if (when.Count > 0)
-            parts.Add(SmartTextDetails.Label(Translator.SmartSuggestion_When, string.Join(", ", when)));
+        if (whenEntities.Count > 0)
+        {
+            var source = SmartTextDetails.SourceOf(text, whenEntities);
+            items.Add(new SuggestionItem(
+                SuggestionField.When,
+                Translator.SmartSuggestion_When,
+                string.Join(", ", when),
+                source,
+                whenEntities.Min(static entity => entity.Confidence),
+                SuggestionMuteStore.CreateKey(AnalyzerProfile.QuickAdd, SuggestionField.When, source)));
+        }
 
         if (!_quickEventLocationEdited && analysis.Entities.FirstOrDefault(static entity => entity.Kind == EntityKind.Location) is { } place)
         {
-            used.Add(place);
-            parts.Add(SmartTextDetails.Label(Translator.QuickEventDialog_Location, place.Text));
+            items.Add(new SuggestionItem(
+                SuggestionField.Location,
+                Translator.QuickEventDialog_Location,
+                place.Text,
+                place.Text,
+                place.Confidence,
+                SuggestionMuteStore.CreateKey(AnalyzerProfile.QuickAdd, SuggestionField.Location, place.Text)));
         }
 
-        if (used.Count == 0)
+        if (items.Count == 0)
             return ValueTask.FromResult<SmartSuggestionProposal?>(null);
 
         var title = SmartTextDetails.ResolveTitle(text, analysis);
         if (!string.Equals(title, text.Trim(), StringComparison.Ordinal))
-            parts.Insert(0, SmartTextDetails.Label(Translator.SmartSuggestion_Title, title));
+            items.Add(new SuggestionItem(SuggestionField.Title, Translator.SmartSuggestion_Title, title, string.Empty, 1f, string.Empty));
 
-        var summary = SmartTextDetails.Join(parts);
-
-        return ValueTask.FromResult<SmartSuggestionProposal?>(new SmartSuggestionProposal(
-            summary,
-            summary,
-            used.Min(static entity => entity.Confidence),
-            () =>
+        return ValueTask.FromResult<SmartSuggestionProposal?>(SmartSuggestionProposal.Create(
+            items,
+            _ =>
             {
                 FillQuickEvent(analysis);
                 return () => FillQuickEvent(TextAnalysis.Empty);
@@ -196,15 +206,18 @@ public partial class CalendarPageViewModel
             end = end.AddDays(1);
 
         var times = $"{settings.GetTimeString(start.TimeOfDay)} – {settings.GetTimeString(end.TimeOfDay)}";
-        var summary = SmartTextDetails.Label(
+        var trimmed = text.Trim();
+        var whenItem = new SuggestionItem(
+            SuggestionField.When,
             Translator.SmartSuggestion_When,
-            date is null ? times : $"{start.ToString("M", CultureInfo.CurrentCulture)}, {times}");
-
-        return ValueTask.FromResult<SmartSuggestionProposal?>(new SmartSuggestionProposal(
-            summary,
-            summary,
+            date is null ? times : $"{start.ToString("M", CultureInfo.CurrentCulture)}, {times}",
+            trimmed,
             SmartTextDetails.Confidence(analysis, QuickEventTimeKinds),
-            () =>
+            SuggestionMuteStore.CreateKey(AnalyzerProfile.QuickAdd, SuggestionField.When, trimmed));
+
+        return ValueTask.FromResult<SmartSuggestionProposal?>(SmartSuggestionProposal.Create(
+            [whenItem],
+            _ =>
             {
                 var previousStart = SelectedQuickEventDate;
                 var previousEndDate = SelectedQuickEventEndDate;
