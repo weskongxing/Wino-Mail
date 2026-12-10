@@ -1,90 +1,76 @@
 #nullable enable
 using System;
 using System.Collections.ObjectModel;
-using System.Threading;
+using System.Globalization;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
-using Wino.AI;
 using Wino.Core.Domain;
-using Wino.Core.Domain.Entities.Mail;
 using Wino.Core.Domain.Enums;
+using Wino.Core.Domain.Models.Reader;
 using Wino.Mail.ViewModels.Suggestions;
 using Wino.Services.Interfaces;
 
 namespace Wino.Mail.ViewModels;
 
 /// <summary>
-/// The reader's input is the shown message. Its text goes to the local model once the message is drawn, and what the
-/// model is sure of becomes a row of actions the page shows above the message. Nothing is created until one is invoked.
+/// The reader asks the local model once per shown message (the engine's analysis pass, which also underlines its dates),
+/// and what the model is sure of becomes a row of actions the page shows above the message. Nothing is created until
+/// one is invoked. The row is announced once per message, politely, and never takes focus.
 /// </summary>
 public partial class MailRenderingPageViewModel
 {
     private readonly ILocalAiService? _localAi;
     private readonly SmartSuggestionOptions? _suggestionOptions;
-    private int _readerSuggestionVersion;
+    private Guid? _announcedSuggestionMailId;
 
     public ObservableCollection<ReaderSuggestion> ReaderSuggestions { get; } = [];
 
     [ObservableProperty]
     public partial bool HasReaderSuggestions { get; set; }
 
-    /// <summary>Call on the UI thread when a message was drawn.</summary>
-    private void BeginReaderSuggestions(string? messageText)
+    /// <summary>
+    /// Raised on the UI thread with the text a screen reader announces when a message first shows suggestions. The head
+    /// announces it without moving focus, and a newer announcement replaces an older one.
+    /// </summary>
+    public event EventHandler<string>? ReaderSuggestionsAnnounced;
+
+    /// <summary>Builds the row from the model's answer that came with the reader's insights. Call on the UI thread.</summary>
+    private void ShowReaderSuggestions(MailReaderInsights insights)
     {
-        var version = Interlocked.Increment(ref _readerSuggestionVersion);
         ClearReaderSuggestions();
 
-        if (_suggestionOptions is not { HasPresenter: true } options || _localAi is not { IsAvailable: true } localAi ||
+        if (insights is not AnalyzedReaderInsights analyzed ||
+            _suggestionOptions is not { HasPresenter: true } options || _localAi is not { IsAvailable: true } ||
             initializedMailItemViewModel?.MailCopy is not { IsDraft: false } mail ||
             options.IsDismissedForMail(mail.UniqueId))
         {
             return;
         }
 
-        var text = string.IsNullOrWhiteSpace(mail.Subject) ? messageText : $"{mail.Subject}\n{messageText}";
-        if (string.IsNullOrWhiteSpace(text))
+        var suggestions = ReaderSuggestionBuilder.Build(
+            analyzed.Analysis,
+            DateOnly.FromDateTime(DateTime.Now),
+            isSentByUser: mail.AssignedFolder?.RoleInMailbox == SpecialFolderType.Sent,
+            hasInvitation: Invitation.IsVisible,
+            analyzed.ReferenceLocal);
+
+        if (suggestions.Count == 0)
             return;
 
-        _ = LoadReaderSuggestionsAsync(localAi, text, mail, version);
-    }
+        foreach (var suggestion in suggestions)
+            ReaderSuggestions.Add(suggestion);
 
-    private async Task LoadReaderSuggestionsAsync(ILocalAiService localAi, string text, MailCopy mail, int version)
-    {
-        try
-        {
-            // "Friday" in a message means the Friday after it was sent.
-            var request = new TextAnalysisRequest(text, AnalyzerProfile.Read, localAi.CreateContext(mail.CreationDate.ToLocalTime()));
-            var analysis = await localAi.AnalyzeAsync(request).ConfigureAwait(false);
+        HasReaderSuggestions = true;
 
-            if (version != _readerSuggestionVersion)
-                return;
+        if (_announcedSuggestionMailId == mail.UniqueId)
+            return;
 
-            var suggestions = ReaderSuggestionBuilder.Build(
-                analysis,
-                DateOnly.FromDateTime(DateTime.Now),
-                isSentByUser: mail.AssignedFolder?.RoleInMailbox == SpecialFolderType.Sent,
-                hasInvitation: Invitation.IsVisible);
-
-            if (suggestions.Count == 0)
-                return;
-
-            await ExecuteUIThread(() =>
-            {
-                if (version != _readerSuggestionVersion)
-                    return;
-
-                foreach (var suggestion in suggestions)
-                    ReaderSuggestions.Add(suggestion);
-
-                HasReaderSuggestions = true;
-            }).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Reading the details of the shown message failed.");
-        }
+        _announcedSuggestionMailId = mail.UniqueId;
+        ReaderSuggestionsAnnounced?.Invoke(this, suggestions.Count == 1
+            ? Translator.ReaderSuggestion_AnnouncementOne
+            : string.Format(CultureInfo.CurrentCulture, Translator.ReaderSuggestion_AnnouncementFormat, suggestions.Count));
     }
 
     [RelayCommand]
@@ -122,7 +108,6 @@ public partial class MailRenderingPageViewModel
         if (initializedMailItemViewModel?.MailCopy is { } mail)
             _suggestionOptions?.DismissForMail(mail.UniqueId);
 
-        Interlocked.Increment(ref _readerSuggestionVersion);
         ClearReaderSuggestions();
     }
 

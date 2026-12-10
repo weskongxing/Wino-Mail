@@ -75,6 +75,13 @@
                                 Tag="{x:Bind}"
                                 Visibility="{x:Bind Item.CanMarkNotNeeded}" />
                             <Button
+                                AutomationProperties.AutomationId="DraftCheckAttach"
+                                Click="AttachClicked"
+                                Content="{x:Bind domain:Translator.DraftCheckDialog_AttachFiles}"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                Tag="{x:Bind}"
+                                Visibility="{x:Bind Item.CanAttach}" />
+                            <Button
                                 AutomationProperties.AutomationId="DraftCheckFix"
                                 Click="FixClicked"
                                 Content="{x:Bind domain:Translator.DraftCheckDialog_Fix}"

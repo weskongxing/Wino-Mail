@@ -46,6 +46,7 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
     IWinoFrameProvider,
     IRecipient<ApplicationThemeChanged>,
     IRecipient<InfoBarMessageRequested>,
+    IRecipient<InfoBarCloseRequested>,
     IRecipient<TitleBarShellContentUpdated>,
     IRecipient<WinoAccountProfileUpdatedMessage>,
     IRecipient<WinoAccountProfileDeletedMessage>,
@@ -468,6 +469,11 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
     public void Receive(InfoBarMessageRequested message)
     {
         DispatcherQueue.TryEnqueue(() => ShowInfoBarMessage(message));
+    }
+
+    public void Receive(InfoBarCloseRequested message)
+    {
+        DispatcherQueue.TryEnqueue(() => CloseInfoBarMessage(message.CloseKey));
     }
 
     public void Receive(WinoAccountProfileUpdatedMessage message)
@@ -1302,6 +1308,7 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
         WeakReferenceMessenger.Default.Register<TitleBarShellContentUpdated>(this);
         WeakReferenceMessenger.Default.Register<ApplicationThemeChanged>(this);
         WeakReferenceMessenger.Default.Register<InfoBarMessageRequested>(this);
+        WeakReferenceMessenger.Default.Register<InfoBarCloseRequested>(this);
         WeakReferenceMessenger.Default.Register<WinoAccountProfileUpdatedMessage>(this);
         WeakReferenceMessenger.Default.Register<WinoAccountProfileDeletedMessage>(this);
         WeakReferenceMessenger.Default.Register<DailyBriefingStateChanged>(this);
@@ -1320,6 +1327,7 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
         WeakReferenceMessenger.Default.Unregister<TitleBarShellContentUpdated>(this);
         WeakReferenceMessenger.Default.Unregister<ApplicationThemeChanged>(this);
         WeakReferenceMessenger.Default.Unregister<InfoBarMessageRequested>(this);
+        WeakReferenceMessenger.Default.Unregister<InfoBarCloseRequested>(this);
         WeakReferenceMessenger.Default.Unregister<WinoAccountProfileUpdatedMessage>(this);
         WeakReferenceMessenger.Default.Unregister<WinoAccountProfileDeletedMessage>(this);
         WeakReferenceMessenger.Default.Unregister<DailyBriefingStateChanged>(this);
@@ -1337,6 +1345,28 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
     private const int InfoBarWithActionDismissSeconds = 10;
 
     private readonly Queue<InfoBarMessageRequested> _pendingInfoBarMessages = new();
+
+    // Sending closes the composer, which can open the next message by itself; that is not the user's next navigation.
+    private static readonly TimeSpan InfoBarCloseGrace = TimeSpan.FromSeconds(2);
+    private InfoBarMessageRequested? _shownInfoBarMessage;
+    private DateTime _shownInfoBarMessageAt;
+
+    private void CloseInfoBarMessage(string closeKey)
+    {
+        if (string.IsNullOrEmpty(closeKey))
+            return;
+
+        if (_pendingInfoBarMessages.Any(pending => pending.CloseKey == closeKey))
+        {
+            var kept = _pendingInfoBarMessages.Where(pending => pending.CloseKey != closeKey).ToList();
+            _pendingInfoBarMessages.Clear();
+            foreach (var pending in kept)
+                _pendingInfoBarMessages.Enqueue(pending);
+        }
+
+        if (ShellInfoBar.IsOpen && _shownInfoBarMessage?.CloseKey == closeKey && DateTime.UtcNow - _shownInfoBarMessageAt >= InfoBarCloseGrace)
+            ShellInfoBar.IsOpen = false;
+    }
 
     private void ShellInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
@@ -1385,6 +1415,8 @@ public sealed partial class ShellWindow : WindowEx, IWinoShellWindow,
             ShellInfoBar.Message = message.Message;
             ShellInfoBar.Title = message.Title;
             ShellInfoBar.Severity = message.Severity.AsMUXCInfoBarSeverity();
+            _shownInfoBarMessage = message;
+            _shownInfoBarMessageAt = DateTime.UtcNow;
             ShellInfoBar.IsOpen = true;
         });
     }

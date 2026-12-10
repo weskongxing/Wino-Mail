@@ -896,6 +896,9 @@ public partial class MailRenderingPageViewModel : MailBaseViewModel,
             return;
         }
 
+        if (initializedMailItemViewModel?.MailCopy?.UniqueId != mailItemViewModel.MailCopy.UniqueId)
+            Messenger.Send(new InfoBarCloseRequested(ComposePageViewModel.CommitmentInfoBarKey));
+
         initializedMailItemViewModel = mailItemViewModel;
 
         // The invitation load reads the card's version, so the reset has to land before it starts.
@@ -1040,7 +1043,6 @@ public partial class MailRenderingPageViewModel : MailBaseViewModel,
         // privacy state has to be current before it is assigned.
         ApplyPrivacyState(renderModel, decision, isJunk, isTransient);
         CurrentRenderModel = renderModel;
-        BeginReaderSuggestions(renderModel.AccessibleText);
 
         Attachments.Clear();
         DisplayedAttachments.Clear();

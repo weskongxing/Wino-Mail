@@ -517,7 +517,7 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
 - **What:** In messages you get:
   - "Booking and order cards" with action buttons (for example Check in or Track package).
   - "Copy code" for verification codes.
-  - Underlined "Dates in messages", which you can add to Calendar or To Do.
+  - Underlined "Dates in messages", which you can add to Calendar or To Do. Dates come from the local model (see [Dates and suggestions in messages](#dates-and-suggestions-in-messages)); without it, on iPhone, iPad and Android, no dates are underlined.
   - "Make web addresses clickable".
   - Copy menus for links, images and tables (tables also as CSV on Mac).
 - **Where:**
@@ -1059,6 +1059,26 @@ Last checked against `main` at `abf1ae3c7` (version 2.2.17). Anything marked `(u
   - iPhone, iPad and Android: no.
 - **Needs:** AI Features (Pro).
 - **Code:** `src/Wino.Services/LocalAi/LocalAiLanguages.cs`, `src/Wino.Services/LocalAi/WinoAiServices.cs`, `src/Wino.Mail.ViewModels/AppPreferencesPageViewModel.LocalAiLanguage.cs`, `IPreferencesService.LocalAiLanguage`, `src/Wino.Mail.WinUI/Views/Settings/AppPreferencesPage.xaml`
+
+### Dates and suggestions in messages
+- **What:** After a message is drawn, Wino's local model reads its text once, with the time the message was sent as "now" ("Friday" is the Friday after it was sent).
+  - Dates, times and ranges it is fairly sure of (50% or more) are underlined (Settings > Mail > Rendering > "Dates in messages"). A time written next to a day belongs to it ("Friday at 3pm"); a time written alone falls on the day the message was sent; "in 10 minutes" is not underlined. Clicking or right-clicking one shows the date ("Friday, December 11, 2026, 3:00 PM", a range "… – …", "(year taken from the message)" when no year was written) with "Add to calendar", "Create task" and "Copy". Add to calendar opens a new event: the whole days of a date or range, or the time with the written end, else one hour.
+  - A row above the message, under the sparkle, offers what the model is sure of (80% or more; codes 90%): "Add to calendar: Fri, December 11, 3:00 PM" for a meeting request, "Create task due Thu, December 10" for a deadline (or a promise in a message you sent), "Copy code 482913" for a one-time code. Past days offer nothing, and an invitation keeps its own card. The cross ("Hide suggestions for this message") hides the row for that message until Wino closes. Screen readers hear "2 suggestions for this message" once per message; focus never moves.
+- **Where:**
+  - Windows: the reading pane and pop-out reader.
+  - macOS and Linux: underlines and their menus come from the same shared code where the local model runs; the row is planned. Not verified yet.
+  - iPhone, iPad and Android: no (no local model; there is no rule-based fallback).
+- **Needs:** AI Features on (Pro) and the local model on the device. The row shows also when "Dates in messages" is off; the underlines do not.
+- **Code:** `src/Wino.Mail.Rendering/EngineMailMessageReader.Insights.cs`, `src/Wino.Mail.ViewModels/Helpers/DetectedDateMapping.cs`, `src/Wino.Mail.ViewModels/Suggestions/ReaderSuggestion.cs`, `src/Wino.Mail.ViewModels/MailRenderingPageViewModel.Suggestions.cs`, `src/Wino.Mail.ViewModels/MailRenderingPageViewModel.ActionCards.cs`, `src/Wino.Mail.WinUI/Views/Mail/MailRenderingPage.xaml`, `src/Wino.Mail.WinUI/Views/Mail/MailRenderingPage.Insights.cs`
+
+### Checks when you send
+- **What:** In the mail composer the local model reads your own text (not the quoted message or the signature).
+  - Dates and times you write get a dotted underline about half a second after you stop typing. Right-clicking one shows the date with "Add to calendar" (a new event with the subject; the draft is saved first) and "Create task".
+  - At Send, when the text mentions an attachment and nothing is attached (pictures in the text do not count), "Check before sending" lists "No attachment" ("The message mentions an attachment, but nothing is attached.") with "Attach files"; "Send anyway" sends.
+  - After Send, when the text promises something by a day ("I'll send the report by Monday"), an info bar "Message sent" offers "Create task due Mon, December 14". It closes after a few seconds, when you open another message or composer, or at the next Send.
+- **Where:** Windows: the composer. macOS, Linux, iPhone, iPad and Android: no.
+- **Needs:** AI Features on (Pro) and the local model on the device. The attachment check also needs Settings > Mail > Rendering > "Check before sending"; the task offer does not.
+- **Code:** `src/Wino.Mail.Rendering/EngineMailEditorSession.Analysis.cs`, `src/Wino.Mail.ViewModels/ComposePageViewModel.LocalAi.cs`, `src/Wino.Mail.ViewModels/ComposePageViewModel.DraftChecks.cs`, `src/Wino.Mail.WinUI/Rendering/EngineMailEditorView.ContextMenu.cs`, `src/Wino.Mail.WinUI/Dialogs/DraftCheckDialog.xaml`, `src/Wino.Mail.WinUI/ShellWindow.xaml.cs` (keyed info bar)
 
 ---
 
