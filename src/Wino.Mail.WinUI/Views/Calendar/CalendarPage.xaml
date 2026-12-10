@@ -248,29 +248,15 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid.Resources>
-                            <!--  The brief highlight of the fields a suggestion just filled. The line under the title says the same in words.  -->
-                            <Storyboard x:Name="QuickEventFilledStoryboard">
-                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="QuickEventFilledHighlight" Storyboard.TargetProperty="Opacity">
-                                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                    <LinearDoubleKeyFrame KeyTime="0:0:0.15" Value="1" />
-                                    <LinearDoubleKeyFrame KeyTime="0:0:0.9" Value="1" />
-                                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="0" />
-                                </DoubleAnimationUsingKeyFrames>
-                            </Storyboard>
-                        </Grid.Resources>
-
-                        <Border
-                            x:Name="QuickEventFilledHighlight"
+                        <!--  The brief tint of the fields a suggestion just filled. The line under the title says the same in words.  -->
+                        <suggestions:SuggestionFillHighlight
+                            x:Name="QuickEventTimesHighlight"
                             Grid.Row="1"
-                            Grid.RowSpan="2"
-                            Margin="-6"
-                            Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}"
-                            BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            IsHitTestVisible="False"
-                            Opacity="0" />
+                            Margin="-6" />
+                        <suggestions:SuggestionFillHighlight
+                            x:Name="QuickEventLocationHighlight"
+                            Grid.Row="2"
+                            Margin="-6" />
 
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
@@ -287,6 +273,7 @@
                                 AutomationProperties.AutomationId="CalendarPageTextBox"
                                 FontSize="16"
                                 PlaceholderText="{x:Bind domain:Translator.QuickEventDialog_EventName}"
+                                PreviewKeyDown="QuickEventTitleBox_PreviewKeyDown"
                                 Text="{x:Bind ViewModel.EventName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                             <CheckBox
@@ -296,23 +283,17 @@
                                 Content="{x:Bind domain:Translator.QuickEventDialog_IsAllDay}"
                                 IsChecked="{x:Bind ViewModel.IsAllDay, Mode=TwoWay}" />
 
-                            <!--  What the local model read in the title: day, time, place. Shown by the popup, not inside the box.  -->
-                            <suggestions:SuggestionStrip
+                            <!--
+                                What the local model read in the title (day and time, place, the shorter title), shown by the
+                                popup under the box, never inside it. The space is kept so the fields below never move.
+                            -->
+                            <suggestions:SuggestionPresenter
+                                x:Name="QuickEventSuggestionPresenter"
                                 Grid.Row="1"
                                 Grid.ColumnSpan="2"
-                                Margin="0,6,0,0"
                                 AutomationProperties.AutomationId="CalendarQuickEventSuggestion"
-                                Source="{x:Bind ViewModel.QuickEventSuggestions, Mode=OneTime}" />
-                            <TeachingTip
-                                Title="{x:Bind domain:Translator.SmartSuggestion_TipTitle, Mode=OneTime}"
-                                ActionButtonCommand="{x:Bind ViewModel.QuickEventSuggestions.ApplyCommand, Mode=OneTime}"
-                                ActionButtonContent="{x:Bind domain:Translator.Buttons_Apply, Mode=OneTime}"
-                                AutomationProperties.AutomationId="CalendarQuickEventSuggestionTip"
-                                CloseButtonContent="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
-                                IsLightDismissEnabled="False"
-                                IsOpen="{x:Bind ViewModel.QuickEventSuggestions.IsTipOpen, Mode=TwoWay}"
-                                PreferredPlacement="Right"
-                                Subtitle="{x:Bind ViewModel.QuickEventSuggestions.Message, Mode=OneWay}"
+                                ReserveSpace="True"
+                                Source="{x:Bind ViewModel.QuickEventSuggestions, Mode=OneTime}"
                                 Target="{x:Bind QuickEventTitleBox}" />
                         </Grid>
 
@@ -335,6 +316,7 @@
                                     IsEditable="True"
                                     IsEnabled="{x:Bind winuiHelpers:XamlHelpers.ReverseBoolConverter(ViewModel.IsAllDay), Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.HourSelectionStrings, Mode=OneWay}"
+                                    PreviewKeyDown="QuickEventTimeBox_PreviewKeyDown"
                                     SelectedItem="{x:Bind ViewModel.SelectedStartTimeString, Mode=TwoWay}"
                                     TextSubmitted="StartTimeDurationSubmitted" />
 
@@ -344,28 +326,23 @@
                                     Text="-" />
 
                                 <ComboBox
+                                    x:Name="QuickEventEndTimeBox"
                                     Grid.Column="2"
                                     AutomationProperties.AutomationId="CalendarPageComboBox2"
                                     AutomationProperties.Name="{x:Bind domain:Translator.CalendarEventCompose_EndTime}"
                                     IsEditable="True"
                                     IsEnabled="{x:Bind winuiHelpers:XamlHelpers.ReverseBoolConverter(ViewModel.IsAllDay), Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.HourSelectionStrings, Mode=OneWay}"
+                                    PreviewKeyDown="QuickEventTimeBox_PreviewKeyDown"
                                     SelectedItem="{x:Bind ViewModel.SelectedEndTimeString, Mode=TwoWay}"
                                     TextSubmitted="EndTimeDurationSubmitted" />
                             </Grid>
 
-                            <!--  What text typed into a time box means ("8pm", "2 to 4", "1 hour").  -->
-                            <suggestions:SuggestionStrip AutomationProperties.AutomationId="CalendarQuickEventTimeSuggestion" Source="{x:Bind ViewModel.QuickEventTimeSuggestions, Mode=OneTime}" />
-                            <TeachingTip
-                                Title="{x:Bind domain:Translator.SmartSuggestion_TipTitle, Mode=OneTime}"
-                                ActionButtonCommand="{x:Bind ViewModel.QuickEventTimeSuggestions.ApplyCommand, Mode=OneTime}"
-                                ActionButtonContent="{x:Bind domain:Translator.Buttons_Apply, Mode=OneTime}"
-                                AutomationProperties.AutomationId="CalendarQuickEventTimeSuggestionTip"
-                                CloseButtonContent="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
-                                IsLightDismissEnabled="False"
-                                IsOpen="{x:Bind ViewModel.QuickEventTimeSuggestions.IsTipOpen, Mode=TwoWay}"
-                                PreferredPlacement="Right"
-                                Subtitle="{x:Bind ViewModel.QuickEventTimeSuggestions.Message, Mode=OneWay}"
+                            <!--  What text submitted in a time box means ("8pm", "2 to 4", "1 hour").  -->
+                            <suggestions:SuggestionPresenter
+                                x:Name="QuickEventTimeSuggestionPresenter"
+                                AutomationProperties.AutomationId="CalendarQuickEventTimeSuggestion"
+                                Source="{x:Bind ViewModel.QuickEventTimeSuggestions, Mode=OneTime}"
                                 Target="{x:Bind QuickEventStartTimeBox}" />
 
                         </StackPanel>

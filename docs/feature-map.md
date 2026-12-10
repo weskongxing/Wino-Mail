@@ -149,7 +149,9 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | Feature | What it is | Windows | macOS | iPhone | iPad | Android | Linux |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [AI Features](feature-guide.md#ai-features) | Pro: one switch for Wino's own small models that run on the device. | yes | no | no | no | no | no |
-| [Details found while typing](feature-guide.md#details-found-while-typing) | To Do quick add fills the due date, repeat and importance it reads, shown on one line you can review or take back. | yes | no | no | no | no | no |
+| [Details found while typing](feature-guide.md#details-found-while-typing) | To Do quick add, the calendar quick event and the event editor fill the day, time, place and repeat they read, shown on one line you can review or take back. | yes | no | no | no | no | no |
+| [Typed date or time](feature-guide.md#typed-date-or-time) | Type "friday 9am" in the snooze, send later or follow-up dialog and the date and time pickers fill. | yes | no | no | no | no | no |
+| [AI language](feature-guide.md#ai-language) | Pick the language pack the local AI reads text with, or all languages. | yes | no | no | no | no | no |
 
 ## Notifications
 

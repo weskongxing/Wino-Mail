@@ -12,6 +12,8 @@ namespace Wino.Services.LocalAi;
 /// <summary>
 /// Wino.AI's services in a container of their own. <see cref="WinoAiOptions"/> needs the app data folder, which each host
 /// fills in only after registration, so the container is built on first use from <see cref="IApplicationConfiguration"/>.
+/// The language pack is read from <see cref="IPreferencesService.LocalAiLanguage"/> each time Wino.AI loads a model, so a
+/// changed setting or display language takes effect with the next analysis.
 /// </summary>
 public sealed class WinoAiServices : IDisposable
 {
@@ -20,7 +22,7 @@ public sealed class WinoAiServices : IDisposable
     private readonly HttpClient _httpClient;
     private readonly ServiceProvider _provider;
 
-    public WinoAiServices(IApplicationConfiguration configuration)
+    public WinoAiServices(IApplicationConfiguration configuration, IPreferencesService preferencesService)
     {
         _httpClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("WinoMail-AI");
@@ -31,7 +33,8 @@ public sealed class WinoAiServices : IDisposable
             HttpClient = _httpClient,
             Logger = new SerilogAiLogger(),
             ManifestUrl = WinoAiOptions.DefaultManifestUrl,
-            ModelFolderOverrides = ReadModelFolderOverrides()
+            ModelFolderOverrides = ReadModelFolderOverrides(),
+            LanguagePackProvider = () => LocalAiLanguages.Resolve(preferencesService.LocalAiLanguage, preferencesService.CurrentLanguage)
         };
 
         _provider = new ServiceCollection().AddWinoAi(options).BuildServiceProvider();

@@ -38,8 +38,10 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
         IPlatformCapabilities platformCapabilities,
         ITranslationService translationService,
         ILocalAiAvailability localAiAvailability,
-        Suggestions.SmartSuggestionOptions suggestionOptions = null) : base(messenger)
+        Suggestions.SmartSuggestionOptions suggestionOptions = null,
+        Wino.AI.IAiRuntime aiRuntime = null) : base(messenger)
     {
+        _aiRuntime = aiRuntime;
         _suggestionOptions = suggestionOptions;
         _dialogService = dialogService;
         PreferencesService = preferencesService;
@@ -68,7 +70,7 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
     /// </summary>
     public int SuggestionPresentationIndex
     {
-        get => (int)(_suggestionOptions?.Presentation ?? Suggestions.SuggestionPresentation.AutoFill);
+        get => (int)(_suggestionOptions?.Presentation ?? Suggestions.SuggestionPresentation.Preview);
         set
         {
             if (_suggestionOptions is not null && Enum.IsDefined((Suggestions.SuggestionPresentation)value))
@@ -143,6 +145,12 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
         {
             _localAiAvailability.StateChanged -= LocalAiStateChanged;
             _localAiAvailability.StateChanged += LocalAiStateChanged;
+
+            if (_aiRuntime is not null)
+            {
+                _aiRuntime.StateChanged -= AiRuntimeStateChanged;
+                _aiRuntime.StateChanged += AiRuntimeStateChanged;
+            }
         }
 
         // Opening the page starts the runtime once, so a device that cannot run it shows the InfoBar.
@@ -164,6 +172,9 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
 
             StartupBehaviorResult = startupBehaviorResult;
             ApplyLocalAiState(localAiState);
+
+            if (IsLocalAiSettingAvailable)
+                LoadLocalAiLanguages();
         });
     }
 
@@ -171,6 +182,9 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
     {
         base.OnNavigatedFrom(mode, parameters);
         _localAiAvailability.StateChanged -= LocalAiStateChanged;
+
+        if (_aiRuntime is not null)
+            _aiRuntime.StateChanged -= AiRuntimeStateChanged;
     }
 
     private void LocalAiStateChanged(object? sender, EventArgs e)
@@ -190,7 +204,16 @@ public partial class AppPreferencesPageViewModel : MailBaseViewModel
         if (!_isLanguageInitialized || value == null)
             return;
 
-        _ = _translationService.InitializeLanguageAsync(value.Language);
+        _ = ChangeDisplayLanguageAsync(value);
+    }
+
+    private async Task ChangeDisplayLanguageAsync(AppLanguageModel value)
+    {
+        await _translationService.InitializeLanguageAsync(value.Language);
+
+        // "Same as Wino" names the pack the new display language uses.
+        if (IsLocalAiSettingAvailable)
+            await ExecuteUIThread(LoadLocalAiLanguages);
     }
 
     /// <summary>Allows an owned presentation to await language changes before releasing navigation.</summary>

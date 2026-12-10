@@ -147,6 +147,27 @@ public static class SmartTextDetails
         return time;
     }
 
+    /// <summary>
+    /// A bare range ("2 to 4", <see cref="TimeRangeValue.AmPmInferred"/>) read like a bare hour: the start by
+    /// <see cref="ResolveTime"/> as if a date was written, the end in the same half of the day or the next one after the
+    /// start ("11 to 1" is 11:00 to 13:00).
+    /// </summary>
+    public static (TimeOnly Start, TimeOnly End) ResolveTimeRange(TimeRangeValue range, DateTime referenceLocal)
+    {
+        if (!range.AmPmInferred || range.Start.Hour is 0 or > 12 || range.End.Hour is 0 or > 12)
+            return (range.Start, range.End);
+
+        var start = ResolveTime(new TimeValue(range.Start, null, AmPmInferred: true), hasDate: true, referenceLocal);
+        var end = range.End;
+
+        if (start.Hour >= 12 && end.Hour < 12)
+            end = end.AddHours(12);
+        else if (end <= start && end.Hour < 12)
+            end = end.AddHours(12);
+
+        return (start, end);
+    }
+
     private static QuickAddTaskParts ReadTaskParts(string text, TextAnalysis analysis, TaskCapabilities capabilities, DateTime referenceLocal)
     {
         var dateEntity = analysis.Entities.FirstOrDefault(static entity => entity.Value is DateValue or DateRangeValue);
@@ -180,7 +201,10 @@ public static class SmartTextDetails
         if (dueTime is null)
             timeEntity = null;
 
-        if (date is null && (dueTime is not null || recurrence is not null))
+        if (date is null && recurrence is not null)
+            date = FirstOccurrence(recurrence, DateOnly.FromDateTime(referenceLocal));
+
+        if (date is null && dueTime is not null)
             date = DateOnly.FromDateTime(referenceLocal);
 
         var fields = new QuickAddTaskFields(
@@ -191,6 +215,59 @@ public static class SmartTextDetails
             priorityEntity is not null);
 
         return new QuickAddTaskParts(fields, dateEntity, timeEntity, recurrence is null ? null : recurrenceEntity, priorityEntity);
+    }
+
+    /// <summary>
+    /// The first day a recurrence written without a date falls on, from <paramref name="reference"/> on: "every monday"
+    /// typed on a Wednesday starts next Monday, "every month on the 15th" on the next 15th. Other rules start on the
+    /// reference day.
+    /// </summary>
+    public static DateOnly FirstOccurrence(string recurrence, DateOnly reference)
+    {
+        if (TaskRecurrenceRule.Parse(recurrence) is not { } rule)
+            return reference;
+
+        switch (rule.Frequency)
+        {
+            case TaskRecurrenceFrequency.Weekly when rule.WeekDays.Count > 0:
+                for (var offset = 0; offset < 7; offset++)
+                {
+                    var candidate = reference.AddDays(offset);
+                    if (rule.WeekDays.Contains(candidate.DayOfWeek))
+                        return candidate;
+                }
+
+                return reference;
+            case TaskRecurrenceFrequency.Monthly when rule.MonthDay is int monthDay:
+                for (var months = 0; months < 12; months++)
+                {
+                    var month = reference.AddMonths(months);
+                    if (monthDay > DateTime.DaysInMonth(month.Year, month.Month))
+                        continue;
+
+                    var candidate = new DateOnly(month.Year, month.Month, monthDay);
+                    if (candidate >= reference)
+                        return candidate;
+                }
+
+                return reference;
+            case TaskRecurrenceFrequency.Yearly when rule.Month is int yearMonth:
+                for (var years = 0; years < 8; years++)
+                {
+                    var year = reference.Year + years;
+                    var day = rule.MonthDay ?? reference.Day;
+                    if (day > DateTime.DaysInMonth(year, yearMonth))
+                        continue;
+
+                    var candidate = new DateOnly(year, yearMonth, day);
+                    if (candidate >= reference)
+                        return candidate;
+                }
+
+                return reference;
+            default:
+                return reference;
+        }
     }
 
     private static SuggestionItem Item(SuggestionField field, string label, string value, string source, List<TextEntity> entities, AnalyzerProfile profile)

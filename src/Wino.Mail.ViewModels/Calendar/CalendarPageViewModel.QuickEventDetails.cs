@@ -91,6 +91,9 @@ public partial class CalendarPageViewModel
         var whenEntities = new List<TextEntity>(3);
         var when = new List<string>(3);
         var items = new List<SuggestionItem>(3);
+        var settings = CurrentSettings;
+        var dateEntity = analysis.Entities.FirstOrDefault(static entity => entity.Value is DateValue or DateRangeValue);
+        var hasDate = dateEntity is not null;
 
         void UseTime(TextEntity? entity)
         {
@@ -98,10 +101,17 @@ public partial class CalendarPageViewModel
                 return;
 
             whenEntities.Add(entity);
-            when.Add(SmartTextDetails.FormatChip(entity, context) ?? entity.Text);
+            when.Add(entity.Value switch
+            {
+                TimeValue { Time: not null } timeValue when settings is not null
+                    => settings.GetTimeString(SmartTextDetails.ResolveTime(timeValue, hasDate, context.ReferenceLocal).ToTimeSpan()),
+                TimeRangeValue rangeValue when settings is not null
+                    => FormatRange(settings, SmartTextDetails.ResolveTimeRange(rangeValue, context.ReferenceLocal)),
+                _ => SmartTextDetails.FormatChip(entity, context) ?? entity.Text
+            });
         }
 
-        UseTime(analysis.Entities.FirstOrDefault(static entity => entity.Value is DateValue or DateRangeValue));
+        UseTime(dateEntity);
 
         if (!_quickEventTimesEdited)
         {
@@ -144,10 +154,10 @@ public partial class CalendarPageViewModel
 
         return ValueTask.FromResult<SmartSuggestionProposal?>(SmartSuggestionProposal.Create(
             items,
-            _ =>
+            fields =>
             {
-                FillQuickEvent(analysis);
-                return () => FillQuickEvent(TextAnalysis.Empty);
+                FillQuickEvent(analysis, fields);
+                return () => FillQuickEvent(TextAnalysis.Empty, fields);
             }));
     }
 
@@ -161,7 +171,7 @@ public partial class CalendarPageViewModel
 
         var date = SmartTextDetails.First<DateValue>(analysis)?.Date;
         var timeRange = SmartTextDetails.First<TimeRangeValue>(analysis);
-        var time = analysis.Entities.Select(static entity => entity.Value).OfType<TimeValue>().Select(static value => value.Time).FirstOrDefault(static value => value.HasValue);
+        var time = ReadQuickEventTime(analysis, date is not null);
         var duration = SmartTextDetails.First<DurationValue>(analysis)?.Duration;
 
         var currentStart = SelectedQuickEventDate.Value.Date.Add(currentStartTime);
@@ -174,8 +184,9 @@ public partial class CalendarPageViewModel
 
         if (timeRange is not null)
         {
-            start = day.Add(timeRange.Start.ToTimeSpan());
-            end = day.Add(timeRange.End.ToTimeSpan());
+            var (rangeStart, rangeEnd) = SmartTextDetails.ResolveTimeRange(timeRange, DateTime.Now);
+            start = day.Add(rangeStart.ToTimeSpan());
+            end = day.Add(rangeEnd.ToTimeSpan());
         }
         else if (time is TimeOnly typedTime && _isQuickEventTimeTextForStart)
         {
@@ -243,17 +254,23 @@ public partial class CalendarPageViewModel
             }));
     }
 
-    /// <summary>Fills the fields the user has not changed from <paramref name="analysis"/>; an empty one restores the selection.</summary>
-    private void FillQuickEvent(TextAnalysis analysis)
+    /// <summary>
+    /// Fills the accepted <paramref name="fields"/> the user has not changed from <paramref name="analysis"/>; a field that
+    /// is not accepted, or an empty analysis, gets the selection the popup opened with back.
+    /// </summary>
+    private void FillQuickEvent(TextAnalysis analysis, IReadOnlySet<SuggestionField> fields)
     {
         if (_quickEventBaseline is not { } baseline || SelectedQuickEventDate is null || CurrentSettings is null)
             return;
 
-        var date = SmartTextDetails.First<DateValue>(analysis)?.Date ?? SmartTextDetails.First<DateRangeValue>(analysis)?.Start;
-        var timeRange = SmartTextDetails.First<TimeRangeValue>(analysis);
-        var time = analysis.Entities.Select(entity => entity.Value).OfType<TimeValue>().Select(value => value.Time).FirstOrDefault(value => value.HasValue);
-        var duration = SmartTextDetails.First<DurationValue>(analysis)?.Duration;
-        var location = analysis.Entities.FirstOrDefault(entity => entity.Kind == EntityKind.Location)?.Text;
+        var usesWhen = fields.Contains(SuggestionField.When);
+        var date = usesWhen ? SmartTextDetails.First<DateValue>(analysis)?.Date ?? SmartTextDetails.First<DateRangeValue>(analysis)?.Start : null;
+        var timeRange = usesWhen ? SmartTextDetails.First<TimeRangeValue>(analysis) : null;
+        var time = usesWhen ? ReadQuickEventTime(analysis, date is not null) : null;
+        var duration = usesWhen ? SmartTextDetails.First<DurationValue>(analysis)?.Duration : null;
+        var location = fields.Contains(SuggestionField.Location)
+            ? analysis.Entities.FirstOrDefault(entity => entity.Kind == EntityKind.Location)?.Text
+            : null;
 
         _isApplyingQuickEventDetails = true;
         try
@@ -276,14 +293,25 @@ public partial class CalendarPageViewModel
         }
     }
 
+    private static string FormatRange(Wino.Core.Domain.Models.Calendar.CalendarSettings settings, (TimeOnly Start, TimeOnly End) range)
+        => $"{settings.GetTimeString(range.Start.ToTimeSpan())} – {settings.GetTimeString(range.End.ToTimeSpan())}";
+
+    /// <summary>A bare hour is read the shared way (<see cref="SmartTextDetails.ResolveTime"/>): "lunch at 1" is 13:00.</summary>
+    private static TimeOnly? ReadQuickEventTime(TextAnalysis analysis, bool hasDate)
+    {
+        var value = analysis.Entities.Select(static entity => entity.Value).OfType<TimeValue>().FirstOrDefault(static value => value.Time.HasValue);
+        return value is null ? null : SmartTextDetails.ResolveTime(value, hasDate, DateTime.Now);
+    }
+
     private void ApplyQuickEventTimes(QuickEventBaseline baseline, DateTime day, TimeRangeValue? timeRange, TimeOnly? time, TimeSpan? duration)
     {
-        TimeSpan? start = timeRange?.Start.ToTimeSpan() ?? time?.ToTimeSpan();
+        var range = timeRange is null ? ((TimeOnly Start, TimeOnly End)?)null : SmartTextDetails.ResolveTimeRange(timeRange, DateTime.Now);
+        TimeSpan? start = range?.Start.ToTimeSpan() ?? time?.ToTimeSpan();
         TimeSpan? length = null;
 
-        if (timeRange is not null)
+        if (range is { } resolvedRange)
         {
-            length = timeRange.End.ToTimeSpan() - timeRange.Start.ToTimeSpan();
+            length = resolvedRange.End.ToTimeSpan() - resolvedRange.Start.ToTimeSpan();
             if (length <= TimeSpan.Zero)
                 length += TimeSpan.FromDays(1);
         }
@@ -362,11 +390,15 @@ public partial class CalendarPageViewModel
         QuickEventTimeSuggestions.Reset();
     }
 
-    /// <summary>The title without the recognized date, time and duration, while those details are applied to the event.</summary>
+    /// <summary>
+    /// The title without the recognized date, time, duration and place, while the shortened title is accepted. The words
+    /// leave the title only here, when the event is saved, never while the user types.
+    /// </summary>
     private string GetQuickEventTitle()
     {
         var title = EventName ?? string.Empty;
         if (QuickEventSuggestions is { IsApplied: true, Analysis: { } analysis } &&
+            QuickEventSuggestions.AppliedFields.Contains(SuggestionField.Title) &&
             string.Equals(QuickEventSuggestions.AnalyzedText, title, StringComparison.Ordinal))
         {
             return SmartTextDetails.ResolveTitle(title, analysis);
