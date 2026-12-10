@@ -12,6 +12,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -112,7 +113,8 @@ public sealed partial class MailRenderingPage : MailRenderingPageAbstract,
             ViewModel.SecureMimeContextFactory,
             () => ViewModel.ShouldStripLinkTrackingParameters)
         {
-            FoldRowTemplate = FluentFoldRowTemplate.Instance
+            FoldRowTemplate = FluentFoldRowTemplate.Instance,
+            AnalyzeForSuggestions = true
         };
         _messageReader.InsightsChanged += MessageReader_InsightsChanged;
         _messageReader.TrackersChanged += MessageReader_TrackersChanged;
@@ -123,6 +125,7 @@ public sealed partial class MailRenderingPage : MailRenderingPageAbstract,
         ViewModel.MessageReader = this;
         ViewModel.MessageFinder = _messageReader;
         ViewModel.FocusFindRequested += ViewModel_FocusFindRequested;
+        ViewModel.ReaderSuggestionsAnnounced += ViewModel_ReaderSuggestionsAnnounced;
         ViewModel.ReadReceipt.Answered += ReadReceipt_Answered;
         ViewModel.CloseRequested += ViewModel_CloseRequested;
         ViewModel.ComposeRequested += ViewModel_ComposeRequested;
@@ -496,6 +499,13 @@ public sealed partial class MailRenderingPage : MailRenderingPageAbstract,
     {
         if ((sender as FrameworkElement)?.DataContext is Wino.Mail.ViewModels.Links.LinkedItemViewModel item)
             ViewModel.OpenLinkedItemCommand.Execute(item);
+    }
+
+    // Announced on the page, which exists before the row is loaded; focus stays where the user left it.
+    private void ViewModel_ReaderSuggestionsAnnounced(object? sender, string text)
+    {
+        var peer = FrameworkElementAutomationPeer.FromElement(this) ?? FrameworkElementAutomationPeer.CreatePeerForElement(this);
+        peer?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, text, "wino-reader-suggestions");
     }
 
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]

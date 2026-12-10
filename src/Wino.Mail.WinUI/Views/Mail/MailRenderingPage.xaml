@@ -890,13 +890,16 @@
 
             <!--
                 What the local model is sure it found in the shown message: a meeting to add, a deadline to track, a
-                code to copy. Nothing is created until a button is invoked, and Dismiss hides the row for this message.
+                code to copy. Nothing is created until a button is invoked, and the close button hides the row for this
+                message. The row never takes focus; it is announced once per message.
             -->
             <Grid
                 x:Name="ReaderSuggestionsBar"
-                Margin="0,6,0,0"
+                Margin="0,8,0,0"
                 x:Load="{x:Bind ViewModel.HasReaderSuggestions, Mode=OneWay}"
                 AutomationProperties.AutomationId="MailReaderSuggestions"
+                AutomationProperties.LandmarkType="Custom"
+                AutomationProperties.LocalizedLandmarkType="{x:Bind domain:Translator.ReaderSuggestion_Header, Mode=OneTime}"
                 AutomationProperties.Name="{x:Bind domain:Translator.ReaderSuggestion_Header, Mode=OneTime}"
                 ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -905,7 +908,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <coreControls:WinoFontIcon
-                    VerticalAlignment="Center"
+                    Height="32"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AccessibilityView="Raw"
                     FontSize="14"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Icon="Sparkle" />
@@ -921,19 +926,24 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="suggestions:ReaderSuggestion">
                             <Button
-                                Margin="0,0,6,4"
-                                Padding="8,3"
+                                MinHeight="32"
+                                Margin="0,0,8,8"
+                                Padding="10,4"
+                                AutomationProperties.AutomationId="MailReaderSuggestionAction"
                                 AutomationProperties.Name="{x:Bind Label}"
-                                Click="ReaderSuggestion_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                Click="ReaderSuggestion_Click"
+                                ToolTipService.ToolTip="{x:Bind Label}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
                                     <coreControls:WinoFontIcon
                                         VerticalAlignment="Center"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         FontSize="14"
                                         Icon="{x:Bind Glyph}" />
                                     <TextBlock
+                                        MaxWidth="320"
                                         VerticalAlignment="Center"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="{x:Bind Label}" />
+                                        Text="{x:Bind Label}"
+                                        TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>
@@ -941,13 +951,15 @@
                 </ItemsControl>
                 <Button
                     Grid.Column="2"
-                    Padding="6"
+                    Width="32"
+                    Height="32"
+                    Padding="0"
                     VerticalAlignment="Top"
                     AutomationProperties.AutomationId="MailReaderSuggestionsDismiss"
-                    AutomationProperties.Name="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
+                    AutomationProperties.Name="{x:Bind domain:Translator.ReaderSuggestion_Dismiss, Mode=OneTime}"
                     Command="{x:Bind ViewModel.DismissReaderSuggestionsCommand}"
                     Style="{StaticResource TransparentActionButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}">
+                    ToolTipService.ToolTip="{x:Bind domain:Translator.ReaderSuggestion_Dismiss, Mode=OneTime}">
                     <coreControls:WinoFontIcon FontSize="12" Icon="Dismiss" />
                 </Button>
             </Grid>

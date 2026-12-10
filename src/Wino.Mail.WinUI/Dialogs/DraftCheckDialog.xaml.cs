@@ -49,6 +49,8 @@ public sealed partial class DraftCheckDialog : ContentDialog
 
     private void NotNeededClicked(object sender, RoutedEventArgs e) => Choose(sender, DraftCheckIssueAction.NotNeeded);
 
+    private void AttachClicked(object sender, RoutedEventArgs e) => Choose(sender, DraftCheckIssueAction.Attach);
+
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     private void Choose(object sender, DraftCheckIssueAction action)
     {

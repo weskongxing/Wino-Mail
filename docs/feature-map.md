@@ -150,6 +150,8 @@ Values: `yes`, `partial`, `no`, and `?` when the guide does not confirm it (see 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [AI Features](feature-guide.md#ai-features) | Pro: one switch for Wino's own small models that run on the device. | yes | no | no | no | no | no |
 | [Details found while typing](feature-guide.md#details-found-while-typing) | To Do quick add fills the due date, repeat and importance it reads, shown on one line you can review or take back. | yes | no | no | no | no | no |
+| [Dates and suggestions in messages](feature-guide.md#dates-and-suggestions-in-messages) | Dates the local model finds are underlined; a row offers Add to calendar, Create task or Copy code. | yes | ? | no | no | no | ? |
+| [Checks when you send](feature-guide.md#checks-when-you-send) | Marked dates in your own text, a missing attachment, and a task for a promise you made. | yes | no | no | no | no | no |
 
 ## Notifications
 

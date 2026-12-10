@@ -22,21 +22,33 @@ public partial class ComposePageViewModel
     /// </summary>
     private async Task<bool> ConfirmDraftChecksAsync()
     {
-        if (DraftChecks is not { } checks || !PreferencesService.IsDraftCheckEnabled)
+        if (DraftChecks is not { } checks)
+            return true;
+
+        var analysis = await AnalyzeForSendAsync(checks);
+
+        if (!PreferencesService.IsDraftCheckEnabled)
             return true;
 
         var imageDescriptions = PreferencesService.IsDraftImageDescriptionCheckEnabled;
         var readableText = PreferencesService.IsDraftReadableTextCheckEnabled;
         var maximumBytes = PreferencesService.IsDraftMessageSizeCheckEnabled ? GetAccountMessageLimit() : 0;
+        var hasEngineChecks = imageDescriptions || readableText || maximumBytes > 0;
 
-        if (!imageDescriptions && !readableText && maximumBytes <= 0)
+        if (!hasEngineChecks && !IsAttachmentMissing(analysis))
             return true;
 
         try
         {
             while (true)
             {
-                var issues = await checks.CheckAsync(imageDescriptions, readableText, maximumBytes);
+                var issues = hasEngineChecks
+                    ? new List<ComposeDraftIssue>(await checks.CheckAsync(imageDescriptions, readableText, maximumBytes))
+                    : [];
+
+                if (IsAttachmentMissing(analysis))
+                    issues.Insert(0, new ComposeDraftIssue(ComposeDraftCheckKind.MissingAttachment, 0, false, analysis));
+
                 if (issues.Count == 0)
                     return true;
 
@@ -63,6 +75,9 @@ public partial class ComposePageViewModel
                                 break;
                             case DraftCheckIssueAction.NotNeeded:
                                 await checks.MarkDecorativeAsync(issue);
+                                break;
+                            case DraftCheckIssueAction.Attach:
+                                await AttachFilesAsync();
                                 break;
                         }
 
@@ -96,6 +111,9 @@ public partial class ComposePageViewModel
             Translator.DraftCheck_ReadableTitle,
             string.Format(CultureInfo.CurrentCulture, Translator.DraftCheck_ReadableDetailFormat, issue.Measured.ToString("0.0", CultureInfo.CurrentCulture)),
             CanShow: true, CanFix: issue.CanFix, CanDescribe: false, CanMarkNotNeeded: false),
+        ComposeDraftCheckKind.MissingAttachment => new DraftCheckIssueItem(
+            Translator.DraftCheck_MissingAttachmentTitle, Translator.DraftCheck_MissingAttachmentDetail,
+            CanShow: false, CanFix: false, CanDescribe: false, CanMarkNotNeeded: false, CanAttach: true),
         _ => new DraftCheckIssueItem(
             string.Format(CultureInfo.CurrentCulture, Translator.DraftCheck_SizeTitleFormat, FormatBytes(issue.Measured)),
             string.Format(CultureInfo.CurrentCulture, Translator.DraftCheck_SizeDetailFormat, FormatBytes(maximumBytes)),
