@@ -163,9 +163,12 @@ public sealed partial class SmartSuggestionSource : ObservableObject
         _ => string.Empty
     };
 
-    public string LineAutomationName => State == SmartSuggestionState.None
-        ? string.Empty
-        : string.Format(CultureInfo.CurrentCulture, Translator.SmartSuggestion_LineNameFormat, LineText);
+    public string LineAutomationName => State switch
+    {
+        SmartSuggestionState.None => string.Empty,
+        SmartSuggestionState.Proposed when IsUnsure => string.Format(CultureInfo.CurrentCulture, Translator.SmartSuggestion_AnnounceUnsure, Summary),
+        _ => string.Format(CultureInfo.CurrentCulture, Translator.SmartSuggestion_LineNameFormat, LineText)
+    };
 
     /// <summary>The text the current state is about, and what the model found in it.</summary>
     public string? AnalyzedText { get; private set; }
