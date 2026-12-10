@@ -389,10 +389,23 @@ public sealed partial class CalendarPage : CalendarPageAbstract, ITitleBarSearch
     }
 
     private void StartTimeDurationSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
-        => ViewModel.SelectedStartTimeString = args.Text;
+    {
+        // Text that is not a time goes to the local model; handled, so the box does not take it as its value.
+        if (ViewModel.SubmitQuickEventTimeText(args.Text, isStart: true))
+            args.Handled = true;
+        else
+            ViewModel.SelectedStartTimeString = args.Text;
+    }
 
     private void EndTimeDurationSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
-        => ViewModel.SelectedEndTimeString = args.Text;
+    {
+        if (ViewModel.SubmitQuickEventTimeText(args.Text, isStart: false))
+            args.Handled = true;
+        else
+            ViewModel.SelectedEndTimeString = args.Text;
+    }
+
+    private void ViewModelQuickEventFilled(object? sender, EventArgs e) => QuickEventFilledStoryboard.Begin();
 
     private void CalendarTypeSelectorSelectedTypeChanged(DependencyObject sender, DependencyProperty dp)
     {
@@ -559,6 +572,8 @@ public sealed partial class CalendarPage : CalendarPageAbstract, ITitleBarSearch
         CalendarYearSurface.MonthInvoked += CalendarYearSurfaceMonthInvoked;
         CalendarSurface.EmptyAreaContextRequested += CalendarSurfaceEmptyAreaContextRequested;
         ViewModel.QuickEventCancellationRequested += ViewModelQuickEventCancellationRequested;
+        ViewModel.QuickEventSuggestions.Filled += ViewModelQuickEventFilled;
+        ViewModel.QuickEventTimeSuggestions.Filled += ViewModelQuickEventFilled;
         CalendarSurface.ViewportPeriodChanged += CalendarSurfaceViewportPeriodChanged;
         ViewModel.PropertyChanged += ViewModelPropertyChanged;
         CalendarShellClient.PropertyChanged += CalendarShellClientPropertyChanged;
@@ -586,6 +601,8 @@ public sealed partial class CalendarPage : CalendarPageAbstract, ITitleBarSearch
         CalendarYearSurface.MonthInvoked -= CalendarYearSurfaceMonthInvoked;
         CalendarSurface.EmptyAreaContextRequested -= CalendarSurfaceEmptyAreaContextRequested;
         ViewModel.QuickEventCancellationRequested -= ViewModelQuickEventCancellationRequested;
+        ViewModel.QuickEventSuggestions.Filled -= ViewModelQuickEventFilled;
+        ViewModel.QuickEventTimeSuggestions.Filled -= ViewModelQuickEventFilled;
         CalendarSurface.ViewportPeriodChanged -= CalendarSurfaceViewportPeriodChanged;
         ViewModel.PropertyChanged -= ViewModelPropertyChanged;
         CalendarShellClient.PropertyChanged -= CalendarShellClientPropertyChanged;

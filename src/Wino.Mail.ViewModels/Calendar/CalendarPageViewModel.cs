@@ -21,6 +21,7 @@ using Wino.Core.Domain.Models;
 using Wino.Core.Domain.Models.Calendar;
 using Wino.Core.Domain.Models.Navigation;
 using Wino.Core.Services;
+using Wino.Mail.ViewModels.Suggestions;
 using Wino.Mail.ViewModels.Requests;
 using Wino.Core.Domain.Messaging.Client.Calendar;
 using Wino.Core.Domain.Messaging.Client.Shell;
@@ -143,6 +144,7 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         // The selection ends when the quick event is saved, handed to the composer or dismissed, so the
         // next one starts empty.
         ForgetQuickEventDetails();
+        QuickEventSuggestions.Reset();
         SelectedQuickEventEndDate = null;
         EventName = string.Empty;
         Location = string.Empty;
@@ -345,9 +347,12 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
         CalendarDueTasksViewModel dueTasks = null,
         Printing.CalendarPrintService calendarPrintService = null,
         IHtmlPrintPresenter htmlPrintPresenter = null,
-        ILocalAiService localAi = null) : base(messenger)
+        ILocalAiService localAi = null,
+        SmartSuggestionOptions suggestionOptions = null) : base(messenger)
     {
         LocalAi = localAi;
+        QuickEventSuggestions = new SmartSuggestionSource(localAi, suggestionOptions, Wino.AI.AnalyzerProfile.QuickAdd, ProposeQuickEventAsync, ExecuteUIThread);
+        QuickEventTimeSuggestions = new SmartSuggestionSource(localAi, suggestionOptions, Wino.AI.AnalyzerProfile.QuickAdd, ProposeQuickEventTimeAsync, ExecuteUIThread);
         _connectedItems = connectedItems;
         _calendarPrintService = calendarPrintService;
         _htmlPrintPresenter = htmlPrintPresenter;
@@ -655,6 +660,8 @@ public partial class CalendarPageViewModel : CalendarBaseViewModel,
             _dialogService.ShowReadOnlyCalendarMessage();
             return;
         }
+
+        await QuickEventSuggestions.FlushAsync(EventName);
 
         var startDate = IsAllDay ? SelectedQuickEventDate.Value.Date : QuickEventStartTime;
         var endDate = IsAllDay ? GetQuickEventAllDayEnd() : QuickEventEndTime;

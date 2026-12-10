@@ -116,6 +116,29 @@
                 IsOn="{x:Bind ViewModel.PreferencesService.IsLocalAiEnabled, Mode=TwoWay}" />
         </controls:SettingsCard>
 
+        <!--
+            Debug builds only, to compare the three ways a page can show a suggestion; it is collapsed in Release
+            and never saved. Its text is not translated on purpose: users never see it.
+        -->
+        <controls:SettingsCard
+            AutomationProperties.AutomationId="AppPreferencesSuggestionStyleSettingsCard"
+            Description="Debug builds only. Strip: a line with Apply and Dismiss. Tip: a tip that points at the input. Auto-fill: fields fill themselves, with Undo."
+            Header="Suggestion style"
+            Visibility="{x:Bind DebugOnlyVisibility, Mode=OneTime}">
+            <controls:SettingsCard.HeaderIcon>
+                <coreControls:WinoFontIcon Icon="Sparkle" />
+            </controls:SettingsCard.HeaderIcon>
+            <ComboBox
+                MinWidth="160"
+                AutomationProperties.AutomationId="AppPreferencesSuggestionStyleComboBox"
+                AutomationProperties.Name="Suggestion style"
+                SelectedIndex="{x:Bind ViewModel.SuggestionPresentationIndex, Mode=TwoWay}">
+                <x:String>Strip</x:String>
+                <x:String>Tip</x:String>
+                <x:String>Auto-fill</x:String>
+            </ComboBox>
+        </controls:SettingsCard>
+
     </StackPanel>
 </viewsAbstract:AppPreferencesPageAbstract>
 

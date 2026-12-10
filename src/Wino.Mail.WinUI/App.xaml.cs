@@ -756,6 +756,10 @@ public partial class App : WinoApplication,
     private void RegisterViewModels(IServiceCollection services)
     {
         services.RegisterWinoViewModels();
+
+        // This head draws the local model's suggestions; registered after the shared default, so it replaces it.
+        services.AddSingleton(new Wino.Mail.ViewModels.Suggestions.SmartSuggestionOptions { HasPresenter = true });
+
         // Windows-only pages.
         services.AddTransient(typeof(MigrationPageViewModel));
         services.AddTransient<WidgetsLiveTilesSettingsPageViewModel>();

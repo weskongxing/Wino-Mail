@@ -319,8 +319,12 @@ public partial class MailRenderingPageViewModel : MailBaseViewModel,
         IMailProviderRegistry providerRegistry = null,
         IContextMenuItemService contextMenuItemService = null,
         IMailAttachmentIndexService attachmentIndex = null,
-        MailAttachmentActions attachmentActions = null) : base(messenger)
+        MailAttachmentActions attachmentActions = null,
+        ILocalAiService localAi = null,
+        Suggestions.SmartSuggestionOptions suggestionOptions = null) : base(messenger)
     {
+        _localAi = localAi;
+        _suggestionOptions = suggestionOptions;
         _attachmentIndex = attachmentIndex;
         _attachmentActions = attachmentActions;
         _connectedItems = connectedItems;
@@ -1036,6 +1040,7 @@ public partial class MailRenderingPageViewModel : MailBaseViewModel,
         // privacy state has to be current before it is assigned.
         ApplyPrivacyState(renderModel, decision, isJunk, isTransient);
         CurrentRenderModel = renderModel;
+        BeginReaderSuggestions(renderModel.AccessibleText);
 
         Attachments.Clear();
         DisplayedAttachments.Clear();

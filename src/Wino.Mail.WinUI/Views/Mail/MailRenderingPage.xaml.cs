@@ -498,6 +498,13 @@ public sealed partial class MailRenderingPage : MailRenderingPageAbstract,
             ViewModel.OpenLinkedItemCommand.Execute(item);
     }
 
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+    private void ReaderSuggestion_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Wino.Mail.ViewModels.Suggestions.ReaderSuggestion suggestion)
+            ViewModel.InvokeReaderSuggestionCommand.Execute(suggestion);
+    }
+
     public Visibility GetPrivacyIconVisibility(PrivacyButtonState state, PrivacyButtonState visibleState)
         => state == visibleState ? Visibility.Visible : Visibility.Collapsed;
 

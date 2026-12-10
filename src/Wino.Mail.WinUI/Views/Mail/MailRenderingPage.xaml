@@ -17,6 +17,7 @@
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:primitives="using:Wino.Mail.Controls.Primitives"
     xmlns:shimmer="using:Wino.Mail.Controls.Shimmer"
+    xmlns:suggestions="using:Wino.Mail.ViewModels.Suggestions"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     xmlns:viewModelData="using:Wino.Mail.ViewModels.Data"
     xmlns:viewsAbstract="using:Wino.Mail.WinUI.Views.Abstract"
@@ -886,6 +887,70 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
+
+            <!--
+                What the local model is sure it found in the shown message: a meeting to add, a deadline to track, a
+                code to copy. Nothing is created until a button is invoked, and Dismiss hides the row for this message.
+            -->
+            <Grid
+                x:Name="ReaderSuggestionsBar"
+                Margin="0,6,0,0"
+                x:Load="{x:Bind ViewModel.HasReaderSuggestions, Mode=OneWay}"
+                AutomationProperties.AutomationId="MailReaderSuggestions"
+                AutomationProperties.Name="{x:Bind domain:Translator.ReaderSuggestion_Header, Mode=OneTime}"
+                ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <coreControls:WinoFontIcon
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Icon="Sparkle" />
+                <ItemsControl
+                    Grid.Column="1"
+                    IsTabStop="False"
+                    ItemsSource="{x:Bind ViewModel.ReaderSuggestions, Mode=OneTime}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <coreControls:CustomWrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="suggestions:ReaderSuggestion">
+                            <Button
+                                Margin="0,0,6,4"
+                                Padding="8,3"
+                                AutomationProperties.Name="{x:Bind Label}"
+                                Click="ReaderSuggestion_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <coreControls:WinoFontIcon
+                                        VerticalAlignment="Center"
+                                        FontSize="14"
+                                        Icon="{x:Bind Glyph}" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Label}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button
+                    Grid.Column="2"
+                    Padding="6"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AutomationId="MailReaderSuggestionsDismiss"
+                    AutomationProperties.Name="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}"
+                    Command="{x:Bind ViewModel.DismissReaderSuggestionsCommand}"
+                    Style="{StaticResource TransparentActionButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind domain:Translator.Buttons_Dismiss, Mode=OneTime}">
+                    <coreControls:WinoFontIcon FontSize="12" Icon="Dismiss" />
+                </Button>
+            </Grid>
 
             <!--
                 Built from the schema.org data the sender put in the message, after the message is drawn. The data is

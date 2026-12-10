@@ -3,37 +3,236 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Wino.AI;
+using Wino.Core.Domain;
 using Wino.Mail.ViewModels.Helpers;
+using Wino.Mail.ViewModels.Suggestions;
 using Wino.Services.Interfaces;
 
 namespace Wino.Mail.ViewModels.Calendar;
 
 /// <summary>
-/// The quick event title box recognizes a date, a time or time range, a duration and a location in the title. They fill
-/// the quick event on top of the selection the popup opened with; a value the user changed by hand is never overwritten.
+/// The quick event popup reads a date, a time or time range, a duration and a location out of the title, and a time
+/// out of text typed into the start or end box. The page shows both as suggestions. What they fill sits on top of the
+/// selection the popup opened with; a value the user changed by hand is never overwritten.
 /// </summary>
 public partial class CalendarPageViewModel
 {
+    private static readonly EntityKind[] QuickEventTimeKinds =
+        [EntityKind.Date, EntityKind.DateRange, EntityKind.Time, EntityKind.TimeRange, EntityKind.Duration];
+
     private QuickEventBaseline? _quickEventBaseline;
     private bool _isApplyingQuickEventDetails;
     private bool _quickEventTimesEdited;
     private bool _quickEventLocationEdited;
-    private string? _quickEventAnalysisText;
-    private TextAnalysis? _quickEventAnalysis;
+    private bool _quickEventDayFilled;
+    private bool _isQuickEventTimeTextForStart;
 
-    /// <summary>Wino's local models for the quick event title box; null where the head composes none.</summary>
+    /// <summary>Wino's local models for the quick event popup; null where the head composes none.</summary>
     public ILocalAiService? LocalAi { get; }
 
-    public AnalysisContext CreateAnalysisContext()
-        => LocalAi?.CreateContext() ?? new AnalysisContext(DateTime.Now, TimeZoneInfo.Local.Id, true, DayOfWeek.Monday, new List<string> { CultureInfo.CurrentUICulture.Name });
+    /// <summary>What the title says about the event's day, time and place.</summary>
+    public SmartSuggestionSource QuickEventSuggestions { get; }
 
-    /// <summary>What the title box recognized in <paramref name="text"/>; fills the fields the user has not changed.</summary>
-    public void ApplyQuickEventAnalysis(string text, TextAnalysis analysis)
+    /// <summary>What text typed into the start or end time box means ("8pm", "2 to 4", "1 hour").</summary>
+    public SmartSuggestionSource QuickEventTimeSuggestions { get; }
+
+    partial void OnEventNameChanged(string value) => QuickEventSuggestions.TextChanged(value);
+
+    partial void OnLocationChanged(string value)
     {
-        _quickEventAnalysisText = text;
-        _quickEventAnalysis = analysis;
+        if (_quickEventBaseline is null || _isApplyingQuickEventDetails || _quickEventLocationEdited)
+            return;
 
+        _quickEventLocationEdited = true;
+        QuickEventSuggestions.ValueChanged();
+    }
+
+    /// <summary>
+    /// Text submitted in the start or end time box. A time the box knows is handled as before (false); anything else
+    /// goes to the local model, and what it finds is suggested for the event's times (true).
+    /// </summary>
+    public bool SubmitQuickEventTimeText(string text, bool isStart)
+    {
+        if (string.IsNullOrWhiteSpace(text) || CurrentSettings is null || CurrentSettings.GetTimeSpan(text) is not null ||
+            LocalAi is not { } localAi || !QuickEventTimeSuggestions.IsActive)
+        {
+            return false;
+        }
+
+        _ = OfferQuickEventTimeAsync(localAi, text, isStart);
+        return true;
+    }
+
+    private async Task OfferQuickEventTimeAsync(ILocalAiService localAi, string text, bool isStart)
+    {
+        var analysis = await localAi.AnalyzeAsync(text, AnalyzerProfile.QuickAdd);
+
+        _isQuickEventTimeTextForStart = isStart;
+        await QuickEventTimeSuggestions.OfferAsync(text, analysis);
+
+        // Nothing was recognized: the box drops the text the way it drops any text that is not a time.
+        if (QuickEventTimeSuggestions.State == SmartSuggestionState.None && _quickEventBaseline is not null)
+        {
+            if (isStart)
+                SelectedStartTimeString = text;
+            else
+                SelectedEndTimeString = text;
+        }
+    }
+
+    private ValueTask<SmartSuggestionProposal?> ProposeQuickEventAsync(string text, TextAnalysis analysis)
+    {
+        if (_quickEventBaseline is null || LocalAi is null || analysis.Entities.Count == 0)
+            return ValueTask.FromResult<SmartSuggestionProposal?>(null);
+
+        var context = LocalAi.CreateContext();
+        var used = new List<TextEntity>(4);
+        var when = new List<string>(3);
+        var parts = new List<string>(3);
+
+        void UseTime(TextEntity? entity)
+        {
+            if (entity is null)
+                return;
+
+            used.Add(entity);
+            when.Add(SmartTextDetails.FormatChip(entity, context) ?? entity.Text);
+        }
+
+        UseTime(analysis.Entities.FirstOrDefault(static entity => entity.Value is DateValue or DateRangeValue));
+
+        if (!_quickEventTimesEdited)
+        {
+            var timeRange = analysis.Entities.FirstOrDefault(static entity => entity.Value is TimeRangeValue);
+            UseTime(timeRange ?? analysis.Entities.FirstOrDefault(static entity => entity.Value is TimeValue { Time: not null }));
+
+            if (timeRange is null)
+                UseTime(analysis.Entities.FirstOrDefault(static entity => entity.Value is DurationValue));
+        }
+
+        if (when.Count > 0)
+            parts.Add(SmartTextDetails.Label(Translator.SmartSuggestion_When, string.Join(", ", when)));
+
+        if (!_quickEventLocationEdited && analysis.Entities.FirstOrDefault(static entity => entity.Kind == EntityKind.Location) is { } place)
+        {
+            used.Add(place);
+            parts.Add(SmartTextDetails.Label(Translator.QuickEventDialog_Location, place.Text));
+        }
+
+        if (used.Count == 0)
+            return ValueTask.FromResult<SmartSuggestionProposal?>(null);
+
+        var title = SmartTextDetails.ResolveTitle(text, analysis);
+        if (!string.Equals(title, text.Trim(), StringComparison.Ordinal))
+            parts.Insert(0, SmartTextDetails.Label(Translator.SmartSuggestion_Title, title));
+
+        var summary = SmartTextDetails.Join(parts);
+
+        return ValueTask.FromResult<SmartSuggestionProposal?>(new SmartSuggestionProposal(
+            summary,
+            summary,
+            used.Min(static entity => entity.Confidence),
+            () =>
+            {
+                FillQuickEvent(analysis);
+                return () => FillQuickEvent(TextAnalysis.Empty);
+            }));
+    }
+
+    private ValueTask<SmartSuggestionProposal?> ProposeQuickEventTimeAsync(string text, TextAnalysis analysis)
+    {
+        if (_quickEventBaseline is null || SelectedQuickEventDate is null || CurrentSettings is not { } settings ||
+            settings.GetTimeSpan(SelectedStartTimeString) is not TimeSpan currentStartTime)
+        {
+            return ValueTask.FromResult<SmartSuggestionProposal?>(null);
+        }
+
+        var date = SmartTextDetails.First<DateValue>(analysis)?.Date;
+        var timeRange = SmartTextDetails.First<TimeRangeValue>(analysis);
+        var time = analysis.Entities.Select(static entity => entity.Value).OfType<TimeValue>().Select(static value => value.Time).FirstOrDefault(static value => value.HasValue);
+        var duration = SmartTextDetails.First<DurationValue>(analysis)?.Duration;
+
+        var currentStart = SelectedQuickEventDate.Value.Date.Add(currentStartTime);
+        var currentEnd = QuickEventSelectionEnd ?? currentStart;
+        var length = !IsAllDay && currentEnd > currentStart ? currentEnd - currentStart : QuickEventDefaultDuration;
+        var day = date?.ToDateTime(TimeOnly.MinValue) ?? currentStart.Date;
+
+        DateTime start;
+        DateTime end;
+
+        if (timeRange is not null)
+        {
+            start = day.Add(timeRange.Start.ToTimeSpan());
+            end = day.Add(timeRange.End.ToTimeSpan());
+        }
+        else if (time is TimeOnly typedTime && _isQuickEventTimeTextForStart)
+        {
+            start = day.Add(typedTime.ToTimeSpan());
+            end = start.Add(duration is { } typedLength && typedLength > TimeSpan.Zero ? typedLength : length);
+        }
+        else if (time is TimeOnly typedEnd)
+        {
+            start = day.Add(currentStartTime);
+            end = day.Add(typedEnd.ToTimeSpan());
+        }
+        else if (duration is { } typedDuration && typedDuration > TimeSpan.Zero)
+        {
+            start = day.Add(currentStartTime);
+            end = start.Add(typedDuration);
+        }
+        else if (date is not null)
+        {
+            start = day.Add(currentStartTime);
+            end = start.Add(length);
+        }
+        else
+        {
+            return ValueTask.FromResult<SmartSuggestionProposal?>(null);
+        }
+
+        if (end <= start)
+            end = end.AddDays(1);
+
+        var times = $"{settings.GetTimeString(start.TimeOfDay)} – {settings.GetTimeString(end.TimeOfDay)}";
+        var summary = SmartTextDetails.Label(
+            Translator.SmartSuggestion_When,
+            date is null ? times : $"{start.ToString("M", CultureInfo.CurrentCulture)}, {times}");
+
+        return ValueTask.FromResult<SmartSuggestionProposal?>(new SmartSuggestionProposal(
+            summary,
+            summary,
+            SmartTextDetails.Confidence(analysis, QuickEventTimeKinds),
+            () =>
+            {
+                var previousStart = SelectedQuickEventDate;
+                var previousEndDate = SelectedQuickEventEndDate;
+                var wasAllDay = IsAllDay;
+                var previousStartTime = SelectedStartTimeString;
+                var previousEndTime = SelectedEndTimeString;
+
+                SelectedQuickEventDate = start;
+                SelectQuickEventTimeRange(start.TimeOfDay, end.TimeOfDay);
+                SelectedQuickEventEndDate = end.Date;
+
+                return () =>
+                {
+                    if (_quickEventBaseline is null)
+                        return;
+
+                    SelectedQuickEventDate = previousStart;
+                    SelectedStartTimeString = previousStartTime;
+                    SelectedEndTimeString = previousEndTime;
+                    IsAllDay = wasAllDay;
+                    SelectedQuickEventEndDate = previousEndDate;
+                };
+            }));
+    }
+
+    /// <summary>Fills the fields the user has not changed from <paramref name="analysis"/>; an empty one restores the selection.</summary>
+    private void FillQuickEvent(TextAnalysis analysis)
+    {
         if (_quickEventBaseline is not { } baseline || SelectedQuickEventDate is null || CurrentSettings is null)
             return;
 
@@ -50,8 +249,10 @@ public partial class CalendarPageViewModel
 
             if (!_quickEventTimesEdited)
                 ApplyQuickEventTimes(baseline, day, timeRange, time, duration);
-            else if (date is not null && SelectedQuickEventDate is DateTime current && current.Date != day)
+            else if ((date is not null || _quickEventDayFilled) && SelectedQuickEventDate is DateTime current && current.Date != day)
                 MoveQuickEventToDay(current, day);
+
+            _quickEventDayFilled = date is not null;
 
             if (!_quickEventLocationEdited)
                 Location = location ?? baseline.Location;
@@ -60,12 +261,6 @@ public partial class CalendarPageViewModel
         {
             _isApplyingQuickEventDetails = false;
         }
-    }
-
-    partial void OnLocationChanged(string value)
-    {
-        if (_quickEventBaseline is not null && !_isApplyingQuickEventDetails)
-            _quickEventLocationEdited = true;
     }
 
     private void ApplyQuickEventTimes(QuickEventBaseline baseline, DateTime day, TimeRangeValue? timeRange, TimeOnly? time, TimeSpan? duration)
@@ -125,8 +320,11 @@ public partial class CalendarPageViewModel
 
     private void NoteQuickEventTimesEdited()
     {
-        if (_quickEventBaseline is not null && !_isApplyingQuickEventDetails)
-            _quickEventTimesEdited = true;
+        if (_quickEventBaseline is null || _isApplyingQuickEventDetails || _quickEventTimesEdited)
+            return;
+
+        _quickEventTimesEdited = true;
+        QuickEventSuggestions.ValueChanged();
     }
 
     private void CaptureQuickEventBaseline()
@@ -138,9 +336,9 @@ public partial class CalendarPageViewModel
         _quickEventBaseline = new QuickEventBaseline(start, SelectedQuickEventEndDate, IsAllDay, SelectedStartTimeString, SelectedEndTimeString, length, Location ?? string.Empty);
         _quickEventTimesEdited = false;
         _quickEventLocationEdited = false;
+        _quickEventDayFilled = false;
 
-        if (_quickEventAnalysis is { } analysis && string.Equals(_quickEventAnalysisText, EventName, StringComparison.Ordinal))
-            ApplyQuickEventAnalysis(EventName, analysis);
+        QuickEventSuggestions.Rebase();
     }
 
     private void ForgetQuickEventDetails()
@@ -148,14 +346,18 @@ public partial class CalendarPageViewModel
         _quickEventBaseline = null;
         _quickEventTimesEdited = false;
         _quickEventLocationEdited = false;
+        QuickEventTimeSuggestions.Reset();
     }
 
-    /// <summary>The title without the recognized date, time and duration, while the analysis belongs to the current title.</summary>
+    /// <summary>The title without the recognized date, time and duration, while those details are applied to the event.</summary>
     private string GetQuickEventTitle()
     {
         var title = EventName ?? string.Empty;
-        if (_quickEventAnalysis is { } analysis && string.Equals(_quickEventAnalysisText, title, StringComparison.Ordinal))
+        if (QuickEventSuggestions is { IsApplied: true, Analysis: { } analysis } &&
+            string.Equals(QuickEventSuggestions.AnalyzedText, title, StringComparison.Ordinal))
+        {
             return SmartTextDetails.ResolveTitle(title, analysis);
+        }
 
         return title;
     }

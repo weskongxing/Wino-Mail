@@ -87,6 +87,52 @@ public static class SmartTextDetails
             capabilities.SupportsImportance && Has(analysis, EntityKind.Priority));
     }
 
+    /// <summary>
+    /// What a quick add text will set on the task, as one line: "Title: Pay rent · Due date: Tomorrow, 20:00 · Repeat:
+    /// Every month · Important". Null when the text sets nothing. <paramref name="includeDue"/> is false when the user
+    /// already picked a due date, which wins.
+    /// </summary>
+    public static string? DescribeTaskFields(string text, QuickAddTaskFields fields, AnalysisContext context, bool includeDue)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var parts = new List<string>(4);
+
+        if (includeDue && fields.DueDate is DateTime dueDate)
+        {
+            var due = FormatDate(DateOnly.FromDateTime(dueDate), context, culture);
+            if (fields.DueTime is TimeOnly dueTime)
+                due = $"{due}, {FormatTime(dueTime, context, culture)}";
+
+            parts.Add(Label(Translator.ToDoPage_DueDate, due));
+        }
+
+        if (fields.Recurrence is not null)
+            parts.Add(Label(Translator.ToDoPage_Repeat, TaskRecurrenceRule.Describe(fields.Recurrence, culture)));
+
+        if (fields.IsImportant)
+            parts.Add(Translator.ToDoPage_Important);
+
+        if (parts.Count == 0)
+            return null;
+
+        if (!string.Equals(fields.Title, (text ?? string.Empty).Trim(), StringComparison.Ordinal))
+            parts.Insert(0, Label(Translator.SmartSuggestion_Title, fields.Title));
+
+        return Join(parts);
+    }
+
+    public static string Label(string name, string value)
+        => string.Format(CultureInfo.CurrentCulture, Translator.SmartSuggestion_LabeledFormat, name, value);
+
+    public static string Join(IEnumerable<string> parts) => string.Join(" · ", parts);
+
+    /// <summary>The lowest confidence among the recognized details of the given kinds; 0 when there is none.</summary>
+    public static float Confidence(TextAnalysis analysis, params EntityKind[] kinds)
+    {
+        var confidences = analysis.Entities.Where(entity => kinds.Contains(entity.Kind)).Select(entity => entity.Confidence).ToList();
+        return confidences.Count == 0 ? 0 : confidences.Min();
+    }
+
     /// <summary>The value of the first recognized detail of a kind that has one.</summary>
     public static T? First<T>(TextAnalysis analysis) where T : EntityValue
         => analysis.Entities.Select(entity => entity.Value).OfType<T>().FirstOrDefault();

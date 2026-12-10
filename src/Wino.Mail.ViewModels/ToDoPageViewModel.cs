@@ -26,6 +26,7 @@ using Wino.Core.Requests;
 using Wino.Core.Requests.Tasks;
 using Wino.Mail.ViewModels.Data;
 using Wino.Mail.ViewModels.Helpers;
+using Wino.Mail.ViewModels.Suggestions;
 using Wino.Core.Domain.Messaging.Client.Shell;
 using Wino.Core.Domain.Messaging.UI;
 using Wino.Mail.ViewModels.Common.Data;
@@ -238,6 +239,9 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
             if (_selectedAccountId != value.MailAccountId)
                 _ = ChangeSelectedAccountAsync(value.MailAccountId, selectDefaultList: false);
         }
+
+        // Another list stores other fields (Google Tasks keeps no time), so the suggestion is built again.
+        QuickAddSuggestions.ValueChanged();
 
         OnPropertyChanged(nameof(CanCreateTask));
         OnPropertyChanged(nameof(IsQuickAddVisible));
@@ -540,9 +544,11 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
         Links.ConnectedItemsCoordinator connectedItems = null,
         FlaggedMail.FlaggedMailListViewModel flaggedMail = null,
         ITaskTransferService taskTransferService = null,
-        ILocalAiService localAi = null) : base(messenger)
+        ILocalAiService localAi = null,
+        SmartSuggestionOptions suggestionOptions = null) : base(messenger)
     {
         LocalAi = localAi;
+        QuickAddSuggestions = new SmartSuggestionSource(localAi, suggestionOptions, Wino.AI.AnalyzerProfile.QuickAdd, ProposeQuickAddAsync, ExecuteUIThread);
         _connectedItems = connectedItems;
         _taskTransferService = taskTransferService;
         FlaggedMail = flaggedMail;
@@ -1558,20 +1564,36 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
     /// <summary>Wino's local models for the quick add box; null where the head composes none.</summary>
     public ILocalAiService LocalAi { get; }
 
-    private string _quickAddAnalysisText;
-    private Wino.AI.TextAnalysis _quickAddAnalysis;
-
-    public Wino.AI.AnalysisContext CreateAnalysisContext()
-        => LocalAi?.CreateContext() ?? new Wino.AI.AnalysisContext(DateTime.Now, TimeZoneInfo.Local.Id, true, DayOfWeek.Monday, new List<string> { CultureInfo.CurrentUICulture.Name });
-
     /// <summary>
-    /// What the quick add box recognized in <paramref name="text"/>. The next add uses it only while the box still holds
-    /// that text; heads without a smart box never call this, and their tasks take the raw text as the title.
+    /// What the local model found in the quick add text, for the page to show next to the box. The details reach the
+    /// new task only while this is applied: filled in automatically, or accepted by the user.
     /// </summary>
-    public void SetQuickAddAnalysis(string text, Wino.AI.TextAnalysis analysis)
+    public SmartSuggestionSource QuickAddSuggestions { get; }
+
+    partial void OnComposerTextChanged(string value) => QuickAddSuggestions.TextChanged(value);
+
+    partial void OnComposerDueDateChanged(DateTime? value) => QuickAddSuggestions.ValueChanged();
+
+    private async ValueTask<SmartSuggestionProposal> ProposeQuickAddAsync(string text, Wino.AI.TextAnalysis analysis)
     {
-        _quickAddAnalysisText = text;
-        _quickAddAnalysis = analysis;
+        // The list is only a preview here: "ask each time" is answered at add, and the task takes that list's fields.
+        if (analysis.Entities.Count == 0 || LocalAi is null || (SelectedList ?? GetWritableDestinationList()) is not { } destination)
+            return null;
+
+        var capabilities = await _taskService.GetTaskCapabilitiesAsync(destination.Id).ConfigureAwait(false);
+        var context = LocalAi.CreateContext();
+        var fields = SmartTextDetails.ReadTaskFields(text, analysis, capabilities, context.ReferenceLocal);
+
+        if (SmartTextDetails.DescribeTaskFields(text, fields, context, includeDue: ComposerDueDate is null) is not { } summary)
+            return null;
+
+        var confidence = SmartTextDetails.Confidence(
+            analysis,
+            Wino.AI.EntityKind.Date, Wino.AI.EntityKind.DateRange, Wino.AI.EntityKind.Time, Wino.AI.EntityKind.TimeRange,
+            Wino.AI.EntityKind.Recurrence, Wino.AI.EntityKind.Priority);
+
+        // The page has no fields to fill: applying only lets the next add use the details.
+        return new SmartSuggestionProposal(summary, summary, confidence, static () => static () => { });
     }
 
     [RelayCommand(CanExecute = nameof(CanCreateTask))]
@@ -1589,6 +1611,8 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
 
         var composerText = ComposerText;
         var title = string.IsNullOrWhiteSpace(composerText) ? Translator.ToDoPage_NewTask : composerText.Trim();
+
+        await QuickAddSuggestions.FlushAsync(composerText).ConfigureAwait(false);
 
         // Recognized details apply only to the text they were found in, and only the fields the list's provider stores.
         var fields = await ReadQuickAddFieldsAsync(composerText, destination).ConfigureAwait(false);
@@ -1635,6 +1659,7 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
 
         await ExecuteUIThread(() =>
         {
+            QuickAddSuggestions.Reset();
             ComposerText = string.Empty;
             ComposerDueDate = null;
         }).ConfigureAwait(false);
@@ -1642,9 +1667,8 @@ public partial class ToDoPageViewModel : MailBaseViewModel, IShellMenuOwner, ISh
 
     private async Task<QuickAddTaskFields> ReadQuickAddFieldsAsync(string composerText, AccountTaskList destination)
     {
-        var analysis = _quickAddAnalysis;
-        if (analysis is null || (analysis.Entities.Count == 0 && string.IsNullOrWhiteSpace(analysis.CleanTitle)) ||
-            !string.Equals(_quickAddAnalysisText, composerText, StringComparison.Ordinal))
+        if (QuickAddSuggestions is not { IsApplied: true, Analysis: { } analysis } ||
+            !string.Equals(QuickAddSuggestions.AnalyzedText, composerText, StringComparison.Ordinal))
         {
             return null;
         }
