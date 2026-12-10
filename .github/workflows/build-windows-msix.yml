@@ -1,0 +1,106 @@
+name: Build mc00Mail Windows MSIX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Build and verify the x64 package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $project = 'src/Wino.Mail.WinUI/Wino.Mail.WinUI.csproj'
+          $manifestPath = Join-Path $PWD 'src/Wino.Mail.WinUI/Package.appxmanifest'
+          $packageDir = Join-Path $env:RUNNER_TEMP 'wino-msix'
+          $outputDir = Join-Path $env:RUNNER_TEMP 'wino-artifact'
+          New-Item -ItemType Directory -Path $packageDir, $outputDir | Out-Null
+
+          $manifest = [xml](Get-Content -LiteralPath $manifestPath -Raw)
+          $identity = $manifest.Package.Identity
+          $targetName = '58272BurakKSE.WinoMailPreview'
+          $targetPublisher = 'CN=51FBDAF3-E212-4149-89A2-A2636B3BC911'
+          if ($identity.Name -cne $targetName -or $identity.Publisher -cne $targetPublisher -or
+              [version]$identity.Version -le [version]'2.2.13.0') {
+              throw 'The manifest does not target the installed mc00Mail package.'
+          }
+
+          $manifest.Package.Properties.DisplayName = 'mc00Mail'
+          $mail = $manifest.SelectSingleNode("//*[local-name()='Application'][@Id='App']/*[local-name()='VisualElements']")
+          $mail.SetAttribute('DisplayName', 'mc00Mail')
+          $manifest.Save($manifestPath)
+
+          $buildProperties = @(
+              '-p:Configuration=Release',
+              '-p:Platform=x64',
+              '-p:RuntimeIdentifier=win-x64',
+              '-p:RuntimeIdentifiers=win-x64',
+              '-p:GenerateAppxPackageOnBuild=true',
+              '-p:AppxBundle=Never',
+              '-p:UapAppxPackageBuildMode=SideloadOnly',
+              '-p:AppxPackageSigningEnabled=false',
+              '-p:GenerateTemporaryStoreCertificate=false',
+              '-p:AppxSymbolPackageEnabled=false',
+              '-p:GenerateAppInstallerFile=false',
+              "-p:AppxPackageDir=$packageDir\"
+          )
+          dotnet msbuild $project -restore -t:Build -m -nr:false @buildProperties
+
+          $packages = @(Get-ChildItem -LiteralPath $packageDir -Filter '*.msix' -Recurse -File |
+              Where-Object BaseName -Like "$targetName*")
+          if ($packages.Count -ne 1) {
+              throw "Expected one main MSIX, found $($packages.Count)."
+          }
+
+          $archive = [IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
+          try {
+              $reader = [IO.StreamReader]::new($archive.GetEntry('AppxManifest.xml').Open())
+              try { $builtManifest = [xml]$reader.ReadToEnd() }
+              finally { $reader.Dispose() }
+
+              $built = $builtManifest.Package.Identity
+              if ($built.Name -cne $targetName -or $built.Publisher -cne $targetPublisher -or
+                  $built.Version -cne $identity.Version -or $built.ProcessorArchitecture -ne 'x64') {
+                  throw 'The built MSIX identity, version or architecture differs from the expected update.'
+              }
+
+              foreach ($app in $builtManifest.Package.Applications.Application) {
+                  if ($app.Executable -and !$archive.GetEntry($app.Executable.Replace('\', '/'))) {
+                      throw "The built MSIX is missing executable $($app.Executable)."
+                  }
+              }
+          }
+          finally { $archive.Dispose() }
+
+          $filename = "mc00Mail-$($built.Version)-x64-unsigned.msix"
+          Copy-Item -LiteralPath $packages[0].FullName -Destination (Join-Path $outputDir $filename)
+          Get-ChildItem -LiteralPath $packageDir -Recurse -File |
+              Where-Object { $_.DirectoryName -match '[\\/]Dependencies([\\/]|$)' -and
+                             $_.Extension -in '.appx', '.msix', '.appxbundle', '.msixbundle' -and
+                             $_.DirectoryName -notmatch '[\\/](arm64|x86)([\\/]|$)' } |
+              ForEach-Object {
+                  $dependencyDir = Join-Path $outputDir 'Dependencies'
+                  New-Item -ItemType Directory -Path $dependencyDir -Force | Out-Null
+                  Copy-Item -LiteralPath $_.FullName -Destination $dependencyDir
+              }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc00Mail-windows-x64
+          path: ${{ runner.temp }}/wino-artifact/
+          if-no-files-found: error
